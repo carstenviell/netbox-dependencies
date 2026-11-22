@@ -46,9 +46,9 @@ Applikationen und weiteren Objekte mit der Stufe *Ausfall* oder *degradiert* und
 **Abhängigkeitsbaum** (Button an jedem unterstützten Objekt): mehrstufig, was das Objekt *benötigt* und *von wem es
 benötigt wird*, optional mit den direkten Kabelverbindungen.
 
-**Detailseiten** von Geräten, VMs, Clustern, Leitungen, Unterverteilungen, Stromkreisen und Diensten zeigen einen
-Bereich *Abhängigkeiten* mit den direkten Abhängigkeiten und Buttons für Baum, Impact-Analyse und „Abhängigkeit
-hinzufügen“.
+**Detailseiten** von Geräten, VMs, Clustern, Leitungen, Unterverteilungen, Stromkreisen und Diensten zeigen links eine
+kompakte Karte *Abhängigkeiten* (Anzahl, Impact-Analyse) und einen Tab *Abhängigkeiten* mit den direkten Abhängigkeiten
+und Buttons für Baum, Impact-Analyse und „Abhängigkeit hinzufügen“.
 
 **Berechtigungen werden beachtet:** Die Analyse rechnet immer auf der gesamten Infrastruktur, Objekte ohne
 Leseberechtigung werden aber nie angezeigt – nur ihre Anzahl.

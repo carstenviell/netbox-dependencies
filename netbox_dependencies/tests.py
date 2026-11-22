@@ -255,6 +255,20 @@ class ModelTests(TestCase):
         self.assertNotContains(r, '>ERP<')
         self.assertContains(r, 'not shown')
 
+    def test_dependencies_tab(self):
+        user = User.objects.create(username='tab_user')
+        grant(user, Device, ['view'])
+        self.client.force_login(user)
+        url = f'{self.secret.get_absolute_url()}dependencies/'
+        self.assertEqual(self.client.get(url).status_code, 403)  # dependency permission required
+        self.assertNotContains(self.client.get(self.secret.get_absolute_url()), url)  # no tab, no card
+        grant(user, Dependency, ['view'])
+        self.assertContains(self.client.get(self.secret.get_absolute_url()), url)
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, '>ERP<')
+        self.assertContains(r, 'not shown')
+
     def test_csv_injection_neutralised(self):
         from .views import csv_safe
         self.assertEqual(csv_safe('=HYPERLINK("x")'), "'=HYPERLINK(\"x\")")

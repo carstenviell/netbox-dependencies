@@ -442,3 +442,7 @@ msgstr "VM %(vm)s ohne Cluster und Host."
 
 msgid "(hidden object)"
 msgstr "(verborgenes Objekt)"
+
+#: netbox_dependencies/templates/netbox_dependencies/inc/object_summary.html
+msgid "Details"
+msgstr "Details"

@@ -1,0 +1,13 @@
+{% load i18n helpers %}
+<div class="card">
+  <h2 class="card-header">{% trans "Dependencies" %}</h2>
+  <table class="table table-hover attr-table mb-0">
+    <tr><th scope="row">{% trans "Requires" %}</th><td>{{ requires|length }}</td></tr>
+    <tr><th scope="row">{% trans "Required by" %}</th><td>{{ required_by|length }}</td></tr>
+  </table>
+  {% if hidden %}<div class="card-body py-2 text-muted small">{% blocktrans count n=hidden %}{{ n }} further dependency is not shown (no permission to view the object).{% plural %}{{ n }} further dependencies are not shown (no permission to view the objects).{% endblocktrans %}</div>{% endif %}
+  <div class="card-footer d-flex flex-wrap gap-1 justify-content-end">
+    {% if impact_url %}<a href="{{ impact_url }}" class="btn btn-sm btn-outline-danger"><i class="mdi mdi-flash-alert"></i> {% trans "Impact analysis" %}</a>{% endif %}
+    <a href="{% url object|viewname:'dependencies' pk=object.pk %}" class="btn btn-sm btn-outline-primary">{% trans "Details" %} <i class="mdi mdi-arrow-right"></i></a>
+  </div>
+</div>

@@ -14,7 +14,7 @@ from extras.ui.panels import CustomFieldsPanel, TagsPanel
 from netbox.ui import attrs, layout
 from netbox.ui.panels import CommentsPanel, ObjectAttributesPanel, ObjectsTablePanel
 from netbox.views import generic
-from utilities.views import register_model_view
+from utilities.views import ViewTab, register_model_view
 
 from . import filtersets, forms, tables
 from .choices import DEPENDENCY_MODELS, ScenarioChoices
@@ -315,3 +315,47 @@ def impact_url(objs, scenario=ScenarioChoices.OUTAGE):
 
 def content_type_of(obj):
     return ContentType.objects.get_for_model(obj)
+
+
+# ---------------------------------------------------------------------------
+# Dependencies on core objects: summary card (template_content) + "Dependencies" tab
+# ---------------------------------------------------------------------------
+
+CORE_MODELS = ['circuits.circuit', 'dcim.device', 'dcim.powerfeed', 'dcim.powerpanel', 'ipam.service',
+               'virtualization.cluster', 'virtualization.virtualmachine']
+
+
+def object_dependencies(obj, user):
+    """Dependencies of obj the user may see; the other end's name is never disclosed without view permission."""
+    from django.db.models import Q
+    ct = content_type_of(obj)
+    deps = Dependency.objects.restrict(user, 'view').filter(
+        Q(source_type=ct, source_id=obj.pk) | Q(target_type=ct, target_id=obj.pk))
+    requires = [d for d in deps if (d.source_type_id, d.source_id) == (ct.pk, obj.pk)]
+    required_by = [d for d in deps if (d.target_type_id, d.target_id) == (ct.pk, obj.pk)]
+    others = {d.target for d in requires if d.target is not None} | {d.source for d in required_by if d.source is not None}
+    shown = visible_objects(user, others)
+    hidden = sum(1 for d in requires if d.target not in shown) + sum(1 for d in required_by if d.source not in shown)
+    return {
+        'requires': [d for d in requires if d.target in shown],
+        'required_by': [d for d in required_by if d.source in shown],
+        'hidden': hidden, 'tree_url': tree_url(obj), 'add_ct': f'{ct.pk}',
+        'impact_url': impact_url([obj]) if obj._meta.model_name in SEED_MODELS else None,
+    }
+
+
+def _register_tab(model):
+    @register_model_view(model, 'dependencies', path='dependencies')
+    class ObjectDependenciesView(generic.ObjectView):
+        queryset = model.objects.all()
+        additional_permissions = [PERM_VIEW]
+        template_name = 'netbox_dependencies/object_dependencies.html'
+        tab = ViewTab(label=_l('Dependencies'), permission=PERM_VIEW, weight=2500)
+
+        def get_extra_context(self, request, instance):
+            return object_dependencies(instance, request.user)
+    ObjectDependenciesView.__name__ = ObjectDependenciesView.__qualname__ = f'{model.__name__}DependenciesView'
+
+
+for _label in CORE_MODELS:
+    _register_tab(apps.get_model(_label))

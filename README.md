@@ -44,8 +44,9 @@ quality findings; CSV export included. Propagation covers:
 **Dependency tree** (button on every supported object): what the object *requires* and what it is *required by*, over
 several levels, optionally with the direct cable connections.
 
-**Detail pages** of devices, VMs, clusters, circuits, power panels/feeds and services show a *Dependencies* panel
-with the direct dependencies and buttons for tree, impact analysis and "add dependency".
+**Detail pages** of devices, VMs, clusters, circuits, power panels/feeds and services show a compact *Dependencies* card
+(number of dependencies, impact analysis) in the left column, and a *Dependencies* tab with the direct dependencies and
+buttons for tree, impact analysis and "add dependency".
 
 **Permissions are respected:** the analysis always runs on the complete infrastructure, but objects the user may not
 view are never shown – only their number.
