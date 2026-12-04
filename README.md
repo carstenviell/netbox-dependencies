@@ -38,6 +38,8 @@ quality findings; CSV export included. Propagation covers:
 - **Network:** a device fails when it has no cable path to a core device left. This is derived live from cabling
   (including patch panels) and virtual chassis – no groups or dependencies needed for switches. Requires the core roles in
   the [settings](#settings); without them, a device only counts as isolated when all its direct cable peers have failed.
+- **Network boundaries:** two switches that are only connected via access ports (802.1Q mode, e.g. to pass a single VLAN
+  through another network) are treated as separate networks; the other switch and everything behind it is not followed.
 - **Partial failures:** losing one of several uplinks or power supplies is reported as *degraded*.
 - **Stack maintenance:** for planned maintenance, the members of a virtual chassis are treated one by one or as a whole.
 - **Cluster quorum:** majority of hosts, optionally with QDevice votes.
@@ -70,23 +72,23 @@ view are never shown – only their number.
 ## Installation
 
 The plugin is not published on PyPI. Install it from the GitHub release archive – this works without `git`, also in the
-netbox-docker image. Replace `v2.2.0` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
+netbox-docker image. Replace `v2.3.0` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
 you want.
 
 **NetBox installed from source (systemd):**
 
 ```bash
-sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
+sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.3.0.tar.gz
 
 # keep the plugin when NetBox is upgraded (upgrade.sh reinstalls local_requirements.txt)
-echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz" | \
+echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.3.0.tar.gz" | \
   sudo tee -a /opt/netbox/local_requirements.txt
 ```
 
 **netbox-docker:** add to `plugin_requirements.txt`
 
 ```text
-https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
+https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.3.0.tar.gz
 ```
 
 and to `Dockerfile-Plugins` (build `netbox`, `netbox-worker` and `netbox-housekeeping` from it via `docker-compose.override.yml`):
@@ -124,6 +126,7 @@ Docker: `docker compose build --no-cache && docker compose up -d` – migrations
 |---|---|---|
 | Core roles | Device roles that are the reference point of the network | empty = network dependencies are not derived |
 | Forwarding roles | Device roles that forward traffic towards the core, e.g. distribution and access switches, or firewalls with networks behind them. All other devices are end points: a server with two network cards is no detour. | empty |
+| Access ports between switches | Cables between two core or forwarding devices are a network boundary if *both ends* or *at least one end* are in 802.1Q mode *Access*, or they are *always followed*. For LAG members, the mode of the LAG counts. Servers and clients on access ports are not affected. | both ends |
 | Stack maintenance | Members of a virtual chassis are maintained *one by one* or the *whole stack* restarts | one by one |
 | Stack maintenance exceptions | Virtual chassis to which the opposite applies | empty |
 | Report partial failures | Loss of one of several uplinks or power supplies counts as *degraded* | on |
@@ -193,6 +196,9 @@ Business process "Billing"
 
 - **Physical path only:** VLANs, spanning tree, routing and bandwidth are not checked, wireless links do not count.
   Management-only interfaces are no data path.
+- **Network boundaries (access ports):** the network behind a boundary needs its own device with a core role, otherwise it
+  is listed as a finding. Devices that are only supplied through the VLAN passed on still depend on the network in between;
+  document this with a dependency if it matters.
 - **Circuits with both ends documented** count as a direct connection of the two devices; an outage of the circuit itself
   does not interrupt this path.
 - **Power:** a device counts as supplied while one power supply has power. Devices that need several are not modelled.

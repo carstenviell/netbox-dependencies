@@ -643,3 +643,36 @@ msgstr "Strom"
 
 msgid "single point of failure"
 msgstr "einzelner Ausfallpunkt"
+
+msgid "Network boundary if both ends are access ports"
+msgstr "Netzgrenze, wenn beide Enden Access-Ports sind"
+
+msgid "Network boundary if at least one end is an access port"
+msgstr "Netzgrenze, wenn mindestens ein Ende ein Access-Port ist"
+
+msgid "Always follow"
+msgstr "Immer verfolgen"
+
+msgid "access ports between switches"
+msgstr "Access-Ports zwischen Switches"
+
+msgid ""
+"Cables between two core or forwarding devices whose ports are in 802.1Q mode "
+"“Access” only pass a single VLAN on. At a network boundary, the device at the "
+"other end and everything behind it is not followed. Servers and clients on "
+"access ports are not affected."
+msgstr ""
+"Kabel zwischen zwei Core- oder weiterleitenden Geräten, deren Ports im "
+"802.1Q-Modus „Untagged“ (Access) stehen, reichen nur ein einzelnes VLAN durch. An einer "
+"Netzgrenze werden das Gerät am anderen Ende und alles dahinter nicht "
+"verfolgt. Server und Clients an Access-Ports sind nicht betroffen."
+
+msgid ""
+"Forwarding device connected via access ports only, which are not followed: "
+"no path to the core."
+msgstr ""
+"Weiterleitendes Gerät, das nur über Access-Ports angebunden ist. Diese werden "
+"nicht verfolgt: kein Weg zum Core."
+
+msgid "Not followed (access port)"
+msgstr "Nicht verfolgt (Access-Port)"

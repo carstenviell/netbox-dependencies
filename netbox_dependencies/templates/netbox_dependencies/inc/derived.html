@@ -7,6 +7,7 @@
       {% elif derived.is_core %}{% trans "Core device" %}
       {% else %}{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.uplinks.objs hidden=derived.uplinks.hidden %}{% endif %}
     </td></tr>
+    {% if derived.boundaries.objs or derived.boundaries.hidden %}<tr><th scope="row">{% trans "Not followed (access port)" %}</th><td>{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.boundaries.objs hidden=derived.boundaries.hidden %}</td></tr>{% endif %}
     <tr><th scope="row">{% trans "Power sources" %}</th><td>{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.power_sources.objs hidden=derived.power_sources.hidden %}</td></tr>
     <tr><th scope="row">{% trans "Single points of failure" %}</th><td>{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.single_points.objs hidden=derived.single_points.hidden %}</td></tr>
     {% for text in derived.power_findings %}<tr><th scope="row">{% trans "Finding" %}</th><td><i class="mdi mdi-alert text-warning"></i> {{ text }}</td></tr>{% endfor %}

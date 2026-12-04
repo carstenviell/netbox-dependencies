@@ -40,6 +40,8 @@ Applikationen und weiteren Objekte mit der Stufe *Ausfall* oder *degradiert* und
   (auch über Patchpanels) und Virtual Chassis abgeleitet – für Switches sind keine Gruppen oder Abhängigkeiten nötig.
   Voraussetzung sind die Core-Rollen in den [Einstellungen](#einstellungen); ohne sie gilt ein Gerät nur dann als isoliert,
   wenn alle direkten Gegenstellen ausgefallen sind.
+- **Netzgrenzen:** Zwei Switches, die nur über Access-Ports verbunden sind (802.1Q-Modus, z. B. um ein einzelnes VLAN durch
+  ein anderes Netz zu leiten), gelten als getrennte Netze. Der andere Switch und alles dahinter wird nicht verfolgt.
 - **Teilausfälle:** Der Verlust eines von mehreren Uplinks oder Netzteilen wird als *degradiert* gemeldet.
 - **Stack-Wartung:** Bei geplanter Wartung werden die Mitglieder eines Virtual Chassis einzeln oder gemeinsam betrachtet.
 - **Cluster-Quorum:** Mehrheit der Hosts, optional mit QDevice-Stimmen.
@@ -72,23 +74,23 @@ Leseberechtigung werden aber nie angezeigt – nur ihre Anzahl.
 ## Installation
 
 Das Plugin liegt nicht auf PyPI. Installiert wird aus dem GitHub-Release-Archiv – das funktioniert ohne `git`, auch im
-netbox-docker-Image. `v2.2.0` ggf. durch das gewünschte [Release](https://github.com/carstenviell/netbox-dependencies/releases)
+netbox-docker-Image. `v2.3.0` ggf. durch das gewünschte [Release](https://github.com/carstenviell/netbox-dependencies/releases)
 ersetzen.
 
 **NetBox aus dem Quellcode (systemd):**
 
 ```bash
-sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
+sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.3.0.tar.gz
 
 # bleibt bei NetBox-Upgrades erhalten (upgrade.sh installiert local_requirements.txt neu)
-echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz" | \
+echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.3.0.tar.gz" | \
   sudo tee -a /opt/netbox/local_requirements.txt
 ```
 
 **netbox-docker:** in `plugin_requirements.txt`
 
 ```text
-https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
+https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.3.0.tar.gz
 ```
 
 und in `Dockerfile-Plugins` (aus dem `netbox`, `netbox-worker` und `netbox-housekeeping` per `docker-compose.override.yml` gebaut werden):
@@ -126,6 +128,7 @@ Docker: `docker compose build --no-cache && docker compose up -d` – die Migrat
 |---|---|---|
 | Core-Rollen | Geräterollen, die der Bezugspunkt des Netzwerks sind | leer = Netzwerk-Abhängigkeiten werden nicht abgeleitet |
 | Weiterleitende Rollen | Geräterollen, die Verkehr in Richtung Core weiterleiten, z. B. Distribution- und Access-Switches oder Firewalls mit Netzen dahinter. Alle anderen Geräte sind Endpunkte: Ein Server mit zwei Netzwerkkarten ist kein Umweg. | leer |
+| Access-Ports zwischen Switches | Kabel zwischen zwei Core- oder weiterleitenden Geräten sind eine Netzgrenze, wenn *beide Enden* oder *mindestens ein Ende* im 802.1Q-Modus *Untagged* (Access) stehen, oder sie werden *immer verfolgt*. Bei LAG-Mitgliedern zählt der Modus des LAG. Server und Clients an Access-Ports sind nicht betroffen. | beide Enden |
 | Stack-Wartung | Mitglieder eines Virtual Chassis werden *einzeln* gewartet oder der *ganze Stack* startet neu | einzeln |
 | Ausnahmen Stack-Wartung | Virtual Chassis, für die das Gegenteil gilt | leer |
 | Teilausfälle melden | Verlust eines von mehreren Uplinks oder Netzteilen gilt als *degradiert* | an |
@@ -196,6 +199,9 @@ Geschäftsprozess "Abrechnung"
 
 - **Nur der physische Weg:** VLANs, Spanning Tree, Routing und Bandbreite werden nicht geprüft, Funkstrecken zählen nicht.
   Reine Management-Interfaces sind kein Datenweg.
+- **Netzgrenzen (Access-Ports):** Das Netz hinter einer Grenze braucht ein eigenes Gerät mit Core-Rolle, sonst erscheint es
+  als Befund. Geräte, die nur über das durchgeleitete VLAN versorgt werden, hängen weiterhin vom Netz dazwischen ab. Ist das
+  wichtig, dokumentiere es mit einer Abhängigkeit.
 - **Leitungen mit zwei dokumentierten Enden** zählen als direkte Verbindung der beiden Geräte; ein Ausfall der Leitung
   selbst unterbricht diesen Weg nicht.
 - **Strom:** Ein Gerät gilt als versorgt, solange ein Netzteil Strom hat. Geräte, die mehrere benötigen, sind nicht

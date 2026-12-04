@@ -9,11 +9,12 @@ from django.db.models import Count
 from django.utils.translation import gettext as _
 
 from circuits.models import Circuit, CircuitTermination
+from dcim.choices import InterfaceModeChoices
 from dcim.models import Device, Interface, PowerFeed, PowerOutlet, PowerPanel, PowerPort
 from dcim.utils import decompile_path_node
 from virtualization.models import Cluster, VirtualMachine
 
-from .choices import DependencyTypeChoices
+from .choices import AccessLinkChoices, DependencyTypeChoices
 from .engine import network_depths, network_single_points, power_single_points, uplinks
 from .models import Dependency, RedundancyGroup
 
@@ -74,6 +75,7 @@ class Infrastructure:
     Cabling, stacks and power as documented in NetBox, as plain keys for engine.py.
       device_links  {dev: [peer per cabled interface]} - devices and circuits
       net_links     {dev: {peer dev}} - data paths: cables without management-only ports, plus virtual chassis
+      boundaries    {dev: {peer dev}} - switches connected via access ports only, neither in device_links nor net_links
       core, transit {dev}
       device_power  {dev: [[source, ...] per cabled power port]}
       feed_panel    {feed: panel}
@@ -95,16 +97,32 @@ class Infrastructure:
         self.core = {reg(d) for d in self.devices.values() if d.role_id in roles['core_roles']}
         self.transit = {reg(d) for d in self.devices.values() if d.role_id in roles['transit_roles']} - self.core
 
-        interfaces = {pk: (device_id, mgmt) for pk, device_id, mgmt in
-                      Interface.objects.filter(cable__isnull=False).values_list('pk', 'device_id', 'mgmt_only')}
+        forwarding = self.core | self.transit
+
+        def is_boundary(a, b, modes):
+            """Two switches connected via access ports: a single VLAN is passed on, the networks are separate."""
+            if a == b or a not in forwarding or b not in forwarding:
+                return False
+            access = [mode == InterfaceModeChoices.MODE_ACCESS for mode in modes]
+            return {AccessLinkChoices.BOTH: all(access), AccessLinkChoices.ANY: any(access)}.get(
+                self.settings.access_links, False)
+
+        # the 802.1Q mode of a LAG member is documented on the LAG
+        interfaces = {pk: (device_id, mgmt, lag_mode or mode) for pk, device_id, mgmt, mode, lag_mode in
+                      Interface.objects.filter(cable__isnull=False).values_list(
+                          'pk', 'device_id', 'mgmt_only', 'mode', 'lag__mode')}
         circuits = {t.pk: t.circuit for t in CircuitTermination.objects.select_related('circuit__provider')}
-        self.device_links, self.net_links = defaultdict(list), defaultdict(set)
-        for device_id, (mgmt_only,), ends in _path_ends(Interface, 'mgmt_only'):
+        self.device_links, self.net_links, self.boundaries = defaultdict(list), defaultdict(set), defaultdict(set)
+        for device_id, (mgmt_only, mode, lag_mode), ends in _path_ends(Interface, 'mgmt_only', 'mode', 'lag__mode'):
             a = dev(device_id)
             for label, pk in ends:
                 if label == 'dcim.interface' and pk in interfaces:
-                    peer_id, peer_mgmt = interfaces[pk]
+                    peer_id, peer_mgmt, peer_mode = interfaces[pk]
                     b = dev(peer_id)
+                    if is_boundary(a, b, (lag_mode or mode, peer_mode)):
+                        self.boundaries[a].add(b)
+                        self.boundaries[b].add(a)
+                        continue
                     self.device_links[a].append(b)
                     if not mgmt_only and not peer_mgmt and a != b:
                         self.net_links[a].add(b)
@@ -120,6 +138,10 @@ class Infrastructure:
         for members in stacks.values():
             for m in members:
                 self.net_links[m].update(x for x in members if x != m)
+
+        # a parallel trunk or a common stack connects the devices anyway
+        for k, peers in self.boundaries.items():
+            peers -= self.net_links.get(k, set())
 
     def _load_power(self):
         reg, dev = self.reg, self._dev
@@ -177,7 +199,10 @@ class Infrastructure:
             return out
         connected = network_depths(self.core, self.transit, self.net_links)
         for k in sorted(self.transit - set(connected), key=lambda k: self.reg.names[k]):
-            out.append((_('Forwarding device without a documented cable path to the core.'), self.reg.objs[k]))
+            text = (_('Forwarding device connected via access ports only, which are not followed: no path to the core.')
+                    if self.boundaries.get(k) else
+                    _('Forwarding device without a documented cable path to the core.'))
+            out.append((text, self.reg.objs[k]))
         return out
 
 

@@ -5,6 +5,14 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 Up to 1.x: schema versions per custom object type according to PEP 440, Git tag `schema-<version>`.
 
+## [2.3.0] – 2026-12-04
+### Added
+- Setting **Access ports between switches**: cables between two core or forwarding devices whose ports are in 802.1Q mode *Access* can be treated as a network boundary (both ends, at least one end, or always follow). For LAG members, the mode of the LAG counts.
+- *Dependencies* tab of devices: switches that are not followed because of such a boundary. Redundancy check and impact analysis: own finding for forwarding devices connected via access ports only.
+
+### Changed
+- Two switches connected via access ports on **both** ends are now separate networks by default: the other network is no longer reported as affected, and its core no longer counts as an alternative path. *Always follow* restores the behaviour of 2.2.0. Requires `migrate`.
+
 ## [2.2.0] – 2026-12-04
 ### Added
 - **Network dependencies are derived live** from cabling and virtual chassis: a device fails when it has no cable path to a core device left. Redundancy groups and dependencies for switch networks are no longer needed. Core and forwarding devices are selected by device role.

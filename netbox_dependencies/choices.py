@@ -52,6 +52,18 @@ class StackMaintenanceChoices(ChoiceSet):
     )
 
 
+class AccessLinkChoices(ChoiceSet):
+    BOTH = 'both'
+    ANY = 'any'
+    FOLLOW = 'follow'
+
+    CHOICES = (
+        (BOTH, _('Network boundary if both ends are access ports')),
+        (ANY, _('Network boundary if at least one end is an access port')),
+        (FOLLOW, _('Always follow')),
+    )
+
+
 def _q(models):
     q = Q()
     for app_label, model in models:

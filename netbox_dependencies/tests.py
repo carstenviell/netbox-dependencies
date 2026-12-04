@@ -448,6 +448,7 @@ class DerivedViewTests(TestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(url).status_code, 200)
         r = self.client.post(url, {'core_roles': [self.roles['core'].pk], 'transit_roles': [self.roles['dist'].pk],
+                                   'access_links': 'any',
                                    'stack_maintenance': 'stack', 'stack_exceptions': [self.vc.pk],
                                    'qdevice_votes': 1, 'no_ha_tag': 'no-ha'}, follow=True)
         self.assertContains(r, 'Settings saved.')
@@ -457,6 +458,7 @@ class DerivedViewTests(TestCase):
         change = ObjectChange.objects.filter(changed_object_type=ContentType.objects.get_for_model(s),
                                              action='update').latest('time')
         self.assertEqual(change.postchange_data['stack_maintenance'], 'stack')
+        self.assertEqual((change.prechange_data['access_links'], change.postchange_data['access_links']), ('both', 'any'))
         self.assertEqual(change.postchange_data['core_roles'], [self.roles['core'].pk])
         # settings are the default of the impact analysis, an explicit value wins
         page = self.client.get('/plugins/dependencies/impact/', {'scenario': 'outage', 'device': self.core1.pk})
@@ -482,6 +484,78 @@ class DerivedViewTests(TestCase):
         self.assertEqual((z[self.dist1][0], z[self.server][0]), (OUTAGE, OUTAGE))
         _r, z = self.impact(self.dist1)
         self.assertEqual(z[self.server][0], OUTAGE)  # the management port is no data path
+
+    def access_link(self, a, b, modes=('access', 'access'), lag=False):
+        self.n += 1
+        ends = []
+        for d, mode in zip((a, b), modes):
+            parent = Interface.objects.create(device=d, name=f'lag{self.n}', type='lag', mode=mode) if lag else None
+            ends.append(Interface.objects.create(device=d, name=f'x{self.n}', type='1000base-t', lag=parent,
+                                                 mode='' if lag else mode))
+        Cable(a_terminations=[ends[0]], b_terminations=[ends[1]]).save()
+
+    def foreign_network(self):
+        """Second network with its own core: core-b - dist-b - server-b"""
+        dt = self.core1.device_type
+        core, dist, server = (Device.objects.create(name=n, site=self.site, device_type=dt, role=self.roles[r])
+                              for n, r in (('core-b', 'core'), ('dist-b', 'dist'), ('server-b', 'server')))
+        self.access_link(core, dist, ('tagged', 'tagged'))
+        self.access_link(dist, server, ('access', 'access'))  # a server on an access port is no boundary
+        return core, dist, server
+
+    def test_access_ports_between_switches_are_a_boundary(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        core, dist, server = self.foreign_network()
+        self.access_link(self.dist1, dist)
+        # the foreign core is no alternative path, the foreign network is not affected
+        z = self.impact(self.core1, self.core2)[1]
+        self.assertEqual((z[self.dist1][0], z[self.server][0]), (OUTAGE, OUTAGE))
+        self.assertFalse({core, dist, server} & set(z))
+        z = self.impact(core)[1]
+        self.assertEqual({o: lvl for o, (lvl, _r) in z.items() if o != core}, {dist: OUTAGE, server: OUTAGE})
+        # 2.2.0 behaviour
+        self.configure(access_links='follow')
+        self.assertNotIn(self.server, self.impact(self.core1, self.core2)[1])
+
+    def test_access_port_on_one_end(self):
+        self.client.force_login(self.admin)
+        _core, dist, _server = self.foreign_network()
+        self.access_link(self.dist1, dist, ('access', ''))
+        self.configure()
+        self.assertNotIn(self.server, self.impact(self.core1, self.core2)[1])
+        self.configure(access_links='any')
+        z = self.impact(self.core1, self.core2)[1]
+        self.assertEqual(z[self.server][0], OUTAGE)
+        self.assertNotIn(dist, z)
+
+    def test_access_lag_and_parallel_trunk(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        _core, dist, _server = self.foreign_network()
+        self.access_link(self.dist1, dist, lag=True)
+        self.assertEqual(self.impact(self.core1, self.core2)[1][self.server][0], OUTAGE)
+        tab = f'{self.dist1.get_absolute_url()}dependencies/'
+        self.assertContains(self.client.get(tab), 'Not followed (access port)')
+        self.access_link(self.dist1, dist, ('tagged', 'tagged'))
+        self.assertNotIn(self.server, self.impact(self.core1, self.core2)[1])
+        self.assertNotContains(self.client.get(tab), 'Not followed (access port)')
+
+    def test_access_boundary_is_visible_and_masked(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        self.access_link(self.dist1, self.lonely)
+        self.assertNotIn(self.lonely, self.impact(self.dist1)[1])
+        self.assertContains(self.client.get('/plugins/dependencies/redundancy/'), 'connected via access ports only')
+        tab = f'{self.dist1.get_absolute_url()}dependencies/'
+        self.assertContains(self.client.get(tab), 'lonely-switch')
+        user = User.objects.create(username='limited_boundary')
+        grant(user, Device, ['view'], {'name': 'dist1'})
+        grant(user, Dependency, ['view'])
+        self.client.force_login(user)
+        r = self.client.get(tab)
+        self.assertContains(r, 'Not followed (access port)')
+        self.assertNotContains(r, 'lonely-switch')
 
     def test_stack_maintenance(self):
         self.client.force_login(self.admin)

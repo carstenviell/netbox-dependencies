@@ -95,13 +95,13 @@ class DependencySettingsForm(forms.ModelForm):
         queryset=VirtualChassis.objects.all(), required=False, label=_('Stack maintenance exceptions'),
         help_text=DependencySettings._meta.get_field('stack_exceptions').help_text)
 
-    NETWORK = ('core_roles', 'transit_roles', 'stack_maintenance', 'stack_exceptions')
+    NETWORK = ('core_roles', 'transit_roles', 'access_links', 'stack_maintenance', 'stack_exceptions')
     ANALYSIS = ('report_partial', 'qdevice_votes', 'no_ha_tag')
 
     class Meta:
         model = DependencySettings
-        fields = ('core_roles', 'transit_roles', 'stack_maintenance', 'stack_exceptions', 'report_partial',
-                  'qdevice_votes', 'no_ha_tag')
+        fields = ('core_roles', 'transit_roles', 'access_links', 'stack_maintenance', 'stack_exceptions',
+                  'report_partial', 'qdevice_votes', 'no_ha_tag')
 
     def network_fields(self):
         return [self[f] for f in self.NETWORK]

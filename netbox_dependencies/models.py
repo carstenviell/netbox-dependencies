@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 
 from netbox.models import NetBoxModel
 
-from .choices import (CriticalityChoices, DEPENDENCY_MODELS_Q, DependencyTypeChoices, GROUP_MEMBER_MODELS_Q,
+from .choices import (AccessLinkChoices, CriticalityChoices, DEPENDENCY_MODELS_Q, DependencyTypeChoices, GROUP_MEMBER_MODELS_Q,
                       StackMaintenanceChoices)
 
 
@@ -164,6 +164,13 @@ class DependencySettings(NetBoxModel):
         help_text=_('Devices that forward traffic towards the core, e.g. distribution and access switches, or firewalls '
                     'with networks behind them. All other devices are end points and never count as a detour. '
                     'Every role must be selected, child roles are not included.'),
+    )
+    access_links = models.CharField(
+        verbose_name=_('access ports between switches'), max_length=20, choices=AccessLinkChoices,
+        default=AccessLinkChoices.BOTH,
+        help_text=_('Cables between two core or forwarding devices whose ports are in 802.1Q mode “Access” only pass a '
+                    'single VLAN on. At a network boundary, the device at the other end and everything behind it is not '
+                    'followed. Servers and clients on access ports are not affected.'),
     )
     stack_maintenance = models.CharField(
         verbose_name=_('stack maintenance'), max_length=20, choices=StackMaintenanceChoices,

@@ -5,6 +5,14 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<version>`.
 
+## [2.3.0] – 2026-12-04
+### Neu
+- Einstellung **Access-Ports zwischen Switches**: Kabel zwischen zwei Core- oder weiterleitenden Geräten, deren Ports im 802.1Q-Modus *Untagged* (Access) stehen, können als Netzgrenze gelten (beide Enden, mindestens ein Ende oder immer verfolgen). Bei LAG-Mitgliedern zählt der Modus des LAG.
+- Tab *Abhängigkeiten* an Geräten: Switches, die wegen einer solchen Grenze nicht verfolgt werden. Redundanzprüfung und Impact-Analyse: eigener Befund für weiterleitende Geräte, die nur über Access-Ports angebunden sind.
+
+### Geändert
+- Zwei Switches, die an **beiden** Enden über Access-Ports verbunden sind, gelten jetzt standardmäßig als getrennte Netze: Das andere Netz wird nicht mehr als betroffen gemeldet, und sein Core zählt nicht mehr als Ersatzweg. *Immer verfolgen* stellt das Verhalten von 2.2.0 wieder her. `migrate` ist nötig.
+
 ## [2.2.0] – 2026-12-04
 ### Neu
 - **Netzwerk-Abhängigkeiten werden live abgeleitet**, aus Verkabelung und Virtual Chassis: Ein Gerät fällt aus, wenn es keinen Kabelweg zu einem Core-Gerät mehr hat. Redundanzgruppen und Abhängigkeiten für Switch-Netze sind nicht mehr nötig. Core- und weiterleitende Geräte werden über die Geräterolle ausgewählt.

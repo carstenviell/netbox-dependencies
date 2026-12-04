@@ -101,6 +101,6 @@ class DependencySettingsSerializer(NetBoxModelSerializer):
     """No API endpoint - only needed by NetBox to serialize the object for event rules."""
     class Meta:
         model = DependencySettings
-        fields = ('id', 'display', 'core_roles', 'transit_roles', 'stack_maintenance', 'stack_exceptions',
+        fields = ('id', 'display', 'core_roles', 'transit_roles', 'access_links', 'stack_maintenance', 'stack_exceptions',
                   'report_partial', 'qdevice_votes', 'no_ha_tag', 'created', 'last_updated')
         brief_fields = ('id', 'display')

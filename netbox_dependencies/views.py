@@ -454,6 +454,7 @@ def derived_dependencies(device, user):
         'network_configured': settings.core_roles.exists(),
         'is_core': k in infra.core,
         'uplinks': split(infra.uplinks().get(k, ())),
+        'boundaries': split(infra.boundaries.get(k, ())),
         'power_sources': split(s for port in infra.device_power.get(k, ()) for s in port),
         'power_findings': findings,
         'single_points': split(c for result in points.values() for c, devices in result.items() if k in devices),
