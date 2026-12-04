@@ -50,11 +50,10 @@ Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<v
 ## Offen
 
 ### Roadmap
-1. Produktiv-NetBox auf 4.7 heben, als eigener Change mit Backup und Rückfallplan; danach Plugin 2.0 ausrollen.
-2. Daten vervollständigen: Hosts mit Cluster-Zuordnung, Verkabelung, Strom (Unterverteilung → Stromkreis → Netzteil).
-3. Pilotprozess vollständig modellieren.
-4. **Hypervisor-Sync** (z. B. Proxmox) mit Zeitplan: nie destruktiv, Abweichungen nur melden; HA-Status übernehmen, `device` nur bei VMs ohne HA setzen.
-5. **Backup-Abgleich:** Applikation mit RPO → VMs → Backup-Jobs; fehlende oder zu seltene Sicherungen als Befund.
+1. Daten vervollständigen: Hosts mit Cluster-Zuordnung, Verkabelung, Strom (Unterverteilung → Stromkreis → Netzteil).
+2. Pilotprozess vollständig modellieren.
+3. **Hypervisor-Sync** (z. B. Proxmox) mit Zeitplan: nie destruktiv, Abweichungen nur melden; HA-Status übernehmen, `device` nur bei VMs ohne HA setzen.
+4. **Backup-Abgleich:** Applikation mit RPO → VMs → Backup-Jobs; fehlende oder zu seltene Sicherungen als Befund.
 
 Datenbefunde werden **nicht** im Repository geführt (sicherheitsrelevant).
 

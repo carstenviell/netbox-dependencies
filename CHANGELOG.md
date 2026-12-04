@@ -50,11 +50,10 @@ Up to 1.x: schema versions per custom object type according to PEP 440, Git tag 
 ## Open
 
 ### Roadmap
-1. Upgrade the production NetBox to 4.7 as a separate change with backup and fallback plan; then roll out plugin 2.0.
-2. Complete the data: hosts with cluster assignment, cabling, power (power panel → power feed → power port).
-3. Model a pilot process completely.
-4. **Hypervisor sync** (e.g. Proxmox) on a schedule: never destructive, only report deviations; take over the HA state, set `device` only for VMs without HA.
-5. **Backup check:** application with RPO → VMs → backup jobs; missing or too infrequent backups as findings.
+1. Complete the data: hosts with cluster assignment, cabling, power (power panel → power feed → power port).
+2. Model a pilot process completely.
+3. **Hypervisor sync** (e.g. Proxmox) on a schedule: never destructive, only report deviations; take over the HA state, set `device` only for VMs without HA.
+4. **Backup check:** application with RPO → VMs → backup jobs; missing or too infrequent backups as findings.
 
 Data findings are **not** kept in the repository (security relevant).
 
