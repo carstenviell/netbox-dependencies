@@ -5,6 +5,13 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 Up to 1.x: schema versions per custom object type according to PEP 440, Git tag `schema-<version>`.
 
+## [2.5.0] – 2026-12-04
+### Added
+- Setting **Tag for network boundaries**: interfaces with the selected tag separate two core or forwarding devices, e.g. the DMZ port of a VPN router whose firewall blocks traffic to the core. Previously the router always counted as an alternative path, so an outage of the real path to the DMZ was not reported. Without a selected tag nothing changes. Requires `migrate`.
+
+### Changed
+- *Dependencies* tab and findings now say *network boundary* instead of *access port*, as both access ports and the tag can be the reason.
+
 ## [2.4.0] – 2026-12-04
 ### Added
 - **VPN tunnels** count as network links: an active tunnel documented between two device interfaces connects them like a cable (hub and spoke: only hub ↔ spoke). If a VPN router fails or is maintained, the branch behind it is reported. Impact analysis, redundancy check, dependency tree and *Dependencies* tab take this into account.

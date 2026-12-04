@@ -3,6 +3,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
 
 from dcim.models import DeviceRole, Site, VirtualChassis
+from extras.models import Tag
 from netbox.forms import NetBoxModelFilterSetForm, NetBoxModelForm, NetBoxModelImportForm
 from tenancy.models import Contact
 from utilities.forms.fields import (CommentField, CSVChoiceField, DynamicModelChoiceField,
@@ -91,17 +92,20 @@ class DependencySettingsForm(forms.ModelForm):
     transit_roles = DynamicModelMultipleChoiceField(
         queryset=DeviceRole.objects.all(), required=False, label=_('Forwarding roles'),
         help_text=DependencySettings._meta.get_field('transit_roles').help_text)
+    boundary_tag = DynamicModelChoiceField(
+        queryset=Tag.objects.all(), required=False, label=_('Tag for network boundaries'),
+        help_text=DependencySettings._meta.get_field('boundary_tag').help_text)
     stack_exceptions = DynamicModelMultipleChoiceField(
         queryset=VirtualChassis.objects.all(), required=False, label=_('Stack maintenance exceptions'),
         help_text=DependencySettings._meta.get_field('stack_exceptions').help_text)
 
-    NETWORK = ('core_roles', 'transit_roles', 'access_links', 'stack_maintenance', 'stack_exceptions')
+    NETWORK = ('core_roles', 'transit_roles', 'access_links', 'boundary_tag', 'stack_maintenance', 'stack_exceptions')
     ANALYSIS = ('report_partial', 'qdevice_votes', 'no_ha_tag')
 
     class Meta:
         model = DependencySettings
-        fields = ('core_roles', 'transit_roles', 'access_links', 'stack_maintenance', 'stack_exceptions',
-                  'report_partial', 'qdevice_votes', 'no_ha_tag')
+        fields = ('core_roles', 'transit_roles', 'access_links', 'boundary_tag', 'stack_maintenance',
+                  'stack_exceptions', 'report_partial', 'qdevice_votes', 'no_ha_tag')
 
     def network_fields(self):
         return [self[f] for f in self.NETWORK]

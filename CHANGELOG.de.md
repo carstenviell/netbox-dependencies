@@ -5,6 +5,13 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<version>`.
 
+## [2.5.0] – 2026-12-04
+### Neu
+- Einstellung **Tag für Netzgrenzen**: Interfaces mit dem ausgewählten Tag trennen zwei Core- oder weiterleitende Geräte, z. B. der DMZ-Port eines VPN-Routers, dessen Firewall den Verkehr zum Core sperrt. Bisher galt der Router immer als Ersatzweg, ein Ausfall des echten Wegs zur DMZ wurde deshalb nicht gemeldet. Ohne ausgewählten Tag ändert sich nichts. `migrate` ist nötig.
+
+### Geändert
+- Tab *Abhängigkeiten* und Befunde sprechen jetzt von *Netzgrenze* statt *Access-Port*, weil sowohl Access-Ports als auch der Tag der Grund sein können.
+
 ## [2.4.0] – 2026-12-04
 ### Neu
 - **VPN-Tunnel** zählen als Netzverbindung: Ein aktiver Tunnel, der zwischen zwei Geräte-Interfaces dokumentiert ist, verbindet diese wie ein Kabel (Hub und Spoke: nur Hub ↔ Spoke). Fällt ein VPN-Router aus oder wird er gewartet, wird die Außenstelle dahinter gemeldet. Impact-Analyse, Redundanzprüfung, Abhängigkeitsbaum und Tab *Abhängigkeiten* berücksichtigen das.

@@ -40,6 +40,8 @@ quality findings; CSV export included. Propagation covers:
   the [settings](#settings); without them, a device only counts as isolated when all its direct cable peers have failed.
 - **Network boundaries:** two switches that are only connected via access ports (802.1Q mode, e.g. to pass a single VLAN
   through another network) are treated as separate networks; the other switch and everything behind it is not followed.
+  Where a firewall blocks the traffic between two ports, mark the interface with a tag, e.g. the DMZ port of a VPN router:
+  the router is then no path from the DMZ to the core.
 - **VPN tunnels:** an *active* tunnel between two device interfaces connects them like a cable, so a branch depends on the
   VPN routers on both ends. Hub and spoke: only hub ↔ spoke. The tunnel is also down when all circuits documented at one
   end have failed. Both VPN routers and the switches behind them need a forwarding role.
@@ -76,23 +78,23 @@ view are never shown – only their number.
 ## Installation
 
 The plugin is not published on PyPI. Install it from the GitHub release archive – this works without `git`, also in the
-netbox-docker image. Replace `v2.4.0` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
+netbox-docker image. Replace `v2.5.0` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
 you want.
 
 **NetBox installed from source (systemd):**
 
 ```bash
-sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.4.0.tar.gz
+sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.5.0.tar.gz
 
 # keep the plugin when NetBox is upgraded (upgrade.sh reinstalls local_requirements.txt)
-echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.4.0.tar.gz" | \
+echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.5.0.tar.gz" | \
   sudo tee -a /opt/netbox/local_requirements.txt
 ```
 
 **netbox-docker:** add to `plugin_requirements.txt`
 
 ```text
-https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.4.0.tar.gz
+https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.5.0.tar.gz
 ```
 
 and to `Dockerfile-Plugins` (build `netbox`, `netbox-worker` and `netbox-housekeeping` from it via `docker-compose.override.yml`):
@@ -131,6 +133,7 @@ Docker: `docker compose build --no-cache && docker compose up -d` – migrations
 | Core roles | Device roles that are the reference point of the network | empty = network dependencies are not derived |
 | Forwarding roles | Device roles that forward traffic towards the core, e.g. distribution and access switches, or firewalls and VPN routers with networks behind them. All other devices are end points: a server with two network cards is no detour. | empty |
 | Access ports between switches | Cables between two core or forwarding devices are a network boundary if *both ends* or *at least one end* are in 802.1Q mode *Access*, or they are *always followed*. For LAG members, the mode of the LAG counts. Servers and clients on access ports are not affected. | both ends |
+| Tag for network boundaries | Interfaces with this tag are a network boundary between two core or forwarding devices, regardless of the access port setting. One tagged end is sufficient; for LAG members, a tag on the LAG counts too. Servers and clients are not affected. The selected tag cannot be deleted. | empty |
 | Stack maintenance | Members of a virtual chassis are maintained *one by one* or the *whole stack* restarts | one by one |
 | Stack maintenance exceptions | Virtual chassis to which the opposite applies | empty |
 | Report partial failures | Loss of one of several uplinks or power supplies counts as *degraded* | on |
@@ -203,6 +206,10 @@ Business process "Billing"
 - **Network boundaries (access ports):** the network behind a boundary needs its own device with a core role, otherwise it
   is listed as a finding. Devices that are only supplied through the VLAN passed on still depend on the network in between;
   document this with a dependency if it matters.
+- **Network boundaries (tag):** firewall rules are not documented in NetBox, so the tag has to be set by hand. Tag every
+  interface that leads into the separated network, for a high-availability pair on both devices: an untagged parallel cable
+  still connects the two devices. If the separated network needs the device for something else (e.g. internet access),
+  document this with a dependency.
 - **VPN tunnels:** only tunnels that end at device interfaces count, not those of virtual machines. Circuits are only
   assigned to a tunnel if they are cabled to the VPN router itself (or its virtual chassis), not to a firewall in front of
   it. A tunnel between two networks that each have their own core device is not followed. Isolated means "no path to the

@@ -172,6 +172,13 @@ class DependencySettings(NetBoxModel):
                     'single VLAN on. At a network boundary, the device at the other end and everything behind it is not '
                     'followed. Servers and clients on access ports are not affected.'),
     )
+    boundary_tag = models.ForeignKey(
+        'extras.Tag', verbose_name=_('tag for network boundaries'), on_delete=models.PROTECT, null=True, blank=True,
+        related_name='+',
+        help_text=_('Interfaces with this tag are a network boundary between two core or forwarding devices, e.g. the DMZ '
+                    'port of a VPN router whose firewall blocks traffic to the core. One tagged end is sufficient. Servers '
+                    'and clients are not affected.'),
+    )
     stack_maintenance = models.CharField(
         verbose_name=_('stack maintenance'), max_length=20, choices=StackMaintenanceChoices,
         default=StackMaintenanceChoices.MEMBER,

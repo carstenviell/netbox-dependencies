@@ -80,7 +80,7 @@ class Infrastructure:
       device_links  {dev: [peer per cabled interface]} - devices and circuits
       net_links     {dev: {peer dev}} - data paths: cables without management-only ports, virtual chassis, tunnels
       tunnels       {(dev, dev): [...]} - the part of net_links that only exists through tunnels, see engine.dead_tunnels
-      boundaries    {dev: {peer dev}} - switches connected via access ports only, neither in device_links nor net_links
+      boundaries    {dev: {peer dev}} - switches connected via network boundaries only (access ports, tag), neither in device_links nor net_links
       core, transit {dev}
       device_power  {dev: [[source, ...] per cabled power port]}
       feed_panel    {feed: panel}
@@ -104,28 +104,38 @@ class Infrastructure:
 
         forwarding = self.core | self.transit
 
-        def is_boundary(a, b, modes):
-            """Two switches connected via access ports: a single VLAN is passed on, the networks are separate."""
+        # e.g. a firewall blocks the traffic between this port and the others - not derivable from the documentation
+        tag = self.settings.boundary_tag_id
+        tagged = set(Interface.objects.filter(tags=tag).values_list('pk', flat=True)) if tag else set()
+
+        def is_boundary(a, b, modes, ports):
+            """
+            Two forwarding devices with separate networks: a port (or its LAG) has the boundary tag, or they are
+            connected via access ports and only pass a single VLAN on.
+            """
             if a == b or a not in forwarding or b not in forwarding:
                 return False
+            if not tagged.isdisjoint(ports):
+                return True
             access = [mode == InterfaceModeChoices.MODE_ACCESS for mode in modes]
             return {AccessLinkChoices.BOTH: all(access), AccessLinkChoices.ANY: any(access)}.get(
                 self.settings.access_links, False)
 
         # the 802.1Q mode of a LAG member is documented on the LAG
-        interfaces = {pk: (device_id, mgmt, lag_mode or mode) for pk, device_id, mgmt, mode, lag_mode in
+        interfaces = {pk: (device_id, mgmt, lag_mode or mode, lag) for pk, device_id, mgmt, mode, lag_mode, lag in
                       Interface.objects.filter(cable__isnull=False).values_list(
-                          'pk', 'device_id', 'mgmt_only', 'mode', 'lag__mode')}
+                          'pk', 'device_id', 'mgmt_only', 'mode', 'lag__mode', 'lag_id')}
         circuits = {t.pk: t.circuit for t in CircuitTermination.objects.select_related('circuit__provider')}
         self.device_links, self.net_links, self.boundaries = defaultdict(list), defaultdict(set), defaultdict(set)
         dev_circuits = defaultdict(set)
-        for device_id, (mgmt_only, mode, lag_mode), ends in _path_ends(Interface, 'mgmt_only', 'mode', 'lag__mode'):
+        for device_id, (port, mgmt_only, mode, lag_mode, lag), ends in _path_ends(
+                Interface, 'pk', 'mgmt_only', 'mode', 'lag__mode', 'lag_id'):
             a = dev(device_id)
             for label, pk in ends:
                 if label == 'dcim.interface' and pk in interfaces:
-                    peer_id, peer_mgmt, peer_mode = interfaces[pk]
+                    peer_id, peer_mgmt, peer_mode, peer_lag = interfaces[pk]
                     b = dev(peer_id)
-                    if is_boundary(a, b, (lag_mode or mode, peer_mode)):
+                    if is_boundary(a, b, (lag_mode or mode, peer_mode), (port, lag, pk, peer_lag)):
                         self.boundaries[a].add(b)
                         self.boundaries[b].add(a)
                         continue
@@ -242,7 +252,7 @@ class Infrastructure:
             return out
         connected = network_depths(self.core, self.transit, self.net_links)
         for k in sorted(self.transit - set(connected), key=lambda k: self.reg.names[k]):
-            text = (_('Forwarding device connected via access ports only, which are not followed: no path to the core.')
+            text = (_('Forwarding device connected via network boundaries only, which are not followed: no path to the core.')
                     if self.boundaries.get(k) else
                     _('Forwarding device without a documented path to the core.'))
             out.append((text, self.reg.objs[k]))

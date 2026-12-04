@@ -42,6 +42,8 @@ Applikationen und weiteren Objekte mit der Stufe *Ausfall* oder *degradiert* und
   wenn alle direkten Gegenstellen ausgefallen sind.
 - **Netzgrenzen:** Zwei Switches, die nur über Access-Ports verbunden sind (802.1Q-Modus, z. B. um ein einzelnes VLAN durch
   ein anderes Netz zu leiten), gelten als getrennte Netze. Der andere Switch und alles dahinter wird nicht verfolgt.
+  Sperrt eine Firewall den Verkehr zwischen zwei Ports, markierst du das Interface mit einem Tag, z. B. den DMZ-Port eines
+  VPN-Routers: Der Router ist dann kein Weg von der DMZ zum Core.
 - **VPN-Tunnel:** Ein *aktiver* Tunnel zwischen zwei Geräte-Interfaces verbindet diese wie ein Kabel, eine Außenstelle hängt
   also von den VPN-Routern an beiden Enden ab. Hub und Spoke: nur Hub ↔ Spoke. Der Tunnel fällt auch aus, wenn alle an einem
   Ende dokumentierten Leitungen ausgefallen sind. Beide VPN-Router und die Switches dahinter brauchen eine weiterleitende Rolle.
@@ -78,23 +80,23 @@ Leseberechtigung werden aber nie angezeigt – nur ihre Anzahl.
 ## Installation
 
 Das Plugin liegt nicht auf PyPI. Installiert wird aus dem GitHub-Release-Archiv – das funktioniert ohne `git`, auch im
-netbox-docker-Image. `v2.4.0` ggf. durch das gewünschte [Release](https://github.com/carstenviell/netbox-dependencies/releases)
+netbox-docker-Image. `v2.5.0` ggf. durch das gewünschte [Release](https://github.com/carstenviell/netbox-dependencies/releases)
 ersetzen.
 
 **NetBox aus dem Quellcode (systemd):**
 
 ```bash
-sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.4.0.tar.gz
+sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.5.0.tar.gz
 
 # bleibt bei NetBox-Upgrades erhalten (upgrade.sh installiert local_requirements.txt neu)
-echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.4.0.tar.gz" | \
+echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.5.0.tar.gz" | \
   sudo tee -a /opt/netbox/local_requirements.txt
 ```
 
 **netbox-docker:** in `plugin_requirements.txt`
 
 ```text
-https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.4.0.tar.gz
+https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.5.0.tar.gz
 ```
 
 und in `Dockerfile-Plugins` (aus dem `netbox`, `netbox-worker` und `netbox-housekeeping` per `docker-compose.override.yml` gebaut werden):
@@ -133,6 +135,7 @@ Docker: `docker compose build --no-cache && docker compose up -d` – die Migrat
 | Core-Rollen | Geräterollen, die der Bezugspunkt des Netzwerks sind | leer = Netzwerk-Abhängigkeiten werden nicht abgeleitet |
 | Weiterleitende Rollen | Geräterollen, die Verkehr in Richtung Core weiterleiten, z. B. Distribution- und Access-Switches oder Firewalls und VPN-Router mit Netzen dahinter. Alle anderen Geräte sind Endpunkte: Ein Server mit zwei Netzwerkkarten ist kein Umweg. | leer |
 | Access-Ports zwischen Switches | Kabel zwischen zwei Core- oder weiterleitenden Geräten sind eine Netzgrenze, wenn *beide Enden* oder *mindestens ein Ende* im 802.1Q-Modus *Untagged* (Access) stehen, oder sie werden *immer verfolgt*. Bei LAG-Mitgliedern zählt der Modus des LAG. Server und Clients an Access-Ports sind nicht betroffen. | beide Enden |
+| Tag für Netzgrenzen | Interfaces mit diesem Tag sind eine Netzgrenze zwischen zwei Core- oder weiterleitenden Geräten, unabhängig von der Einstellung für Access-Ports. Ein markiertes Ende genügt; bei LAG-Mitgliedern zählt auch ein Tag am LAG. Server und Clients sind nicht betroffen. Der ausgewählte Tag kann nicht gelöscht werden. | leer |
 | Stack-Wartung | Mitglieder eines Virtual Chassis werden *einzeln* gewartet oder der *ganze Stack* startet neu | einzeln |
 | Ausnahmen Stack-Wartung | Virtual Chassis, für die das Gegenteil gilt | leer |
 | Teilausfälle melden | Verlust eines von mehreren Uplinks oder Netzteilen gilt als *degradiert* | an |
@@ -206,6 +209,10 @@ Geschäftsprozess "Abrechnung"
 - **Netzgrenzen (Access-Ports):** Das Netz hinter einer Grenze braucht ein eigenes Gerät mit Core-Rolle, sonst erscheint es
   als Befund. Geräte, die nur über das durchgeleitete VLAN versorgt werden, hängen weiterhin vom Netz dazwischen ab. Ist das
   wichtig, dokumentiere es mit einer Abhängigkeit.
+- **Netzgrenzen (Tag):** Firewall-Regeln stehen nicht in NetBox, der Tag muss deshalb von Hand gesetzt werden. Markiere jedes
+  Interface, das in das getrennte Netz führt, bei einem Hochverfügbarkeits-Paar an beiden Geräten: Ein paralleles Kabel ohne
+  Tag verbindet die beiden Geräte weiterhin. Braucht das getrennte Netz das Gerät für etwas anderes (z. B. Internetzugang),
+  dokumentiere das mit einer Abhängigkeit.
 - **VPN-Tunnel:** Nur Tunnel, die an Geräte-Interfaces enden, zählen, nicht die von virtuellen Maschinen. Leitungen werden
   einem Tunnel nur zugeordnet, wenn sie am VPN-Router selbst (oder dessen Virtual Chassis) angeschlossen sind, nicht an einer
   Firewall davor. Ein Tunnel zwischen zwei Netzen mit jeweils eigenem Core-Gerät wird nicht verfolgt. Isoliert heißt „kein Weg

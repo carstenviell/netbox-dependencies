@@ -6,12 +6,14 @@ from types import SimpleNamespace as NS
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import ProtectedError
 from django.test import SimpleTestCase, TestCase
 
 from circuits.models import Circuit, CircuitTermination, CircuitType, Provider, ProviderNetwork
 from core.models import ObjectChange
 from dcim.models import (Cable, Device, DeviceRole, DeviceType, Interface, Manufacturer, PowerFeed, PowerOutlet,
                          PowerPanel, PowerPort, Site, VirtualChassis)
+from extras.models import Tag
 from users.models import User
 from utilities.exceptions import AbortRequest
 from vpn.models import Tunnel, TunnelTermination
@@ -475,8 +477,9 @@ class DerivedViewTests(TestCase):
         self.assertEqual(self.client.post(url, {}).status_code, 403)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(url).status_code, 200)
+        tag = Tag.objects.create(name='Boundary', slug='boundary')
         r = self.client.post(url, {'core_roles': [self.roles['core'].pk], 'transit_roles': [self.roles['dist'].pk],
-                                   'access_links': 'any',
+                                   'access_links': 'any', 'boundary_tag': tag.pk,
                                    'stack_maintenance': 'stack', 'stack_exceptions': [self.vc.pk],
                                    'qdevice_votes': 1, 'no_ha_tag': 'no-ha'}, follow=True)
         self.assertContains(r, 'Settings saved.')
@@ -488,6 +491,9 @@ class DerivedViewTests(TestCase):
         self.assertEqual(change.postchange_data['stack_maintenance'], 'stack')
         self.assertEqual((change.prechange_data['access_links'], change.postchange_data['access_links']), ('both', 'any'))
         self.assertEqual(change.postchange_data['core_roles'], [self.roles['core'].pk])
+        self.assertEqual((change.prechange_data['boundary_tag'], change.postchange_data['boundary_tag']), (None, tag.pk))
+        with self.assertRaises(ProtectedError), transaction.atomic():  # would silently change every analysis
+            tag.delete()
         # settings are the default of the impact analysis, an explicit value wins
         page = self.client.get('/plugins/dependencies/impact/', {'scenario': 'outage', 'device': self.core1.pk})
         self.assertEqual(page.context['form'].cleaned_data['qdevice_votes'], 1)
@@ -497,7 +503,9 @@ class DerivedViewTests(TestCase):
 
     def test_settings_serializer_for_event_rules(self):
         from extras.events import serialize_for_event
-        self.assertEqual(serialize_for_event(self.configure())['stack_maintenance'], 'member')
+        tag = Tag.objects.create(name='Boundary', slug='boundary')
+        data = serialize_for_event(self.configure(boundary_tag=tag))
+        self.assertEqual((data['stack_maintenance'], data['boundary_tag']), ('member', tag.pk))
 
     def test_impact_follows_cabling(self):
         self.client.force_login(self.admin)
@@ -521,6 +529,7 @@ class DerivedViewTests(TestCase):
             ends.append(Interface.objects.create(device=d, name=f'x{self.n}', type='1000base-t', lag=parent,
                                                  mode='' if lag else mode))
         Cable(a_terminations=[ends[0]], b_terminations=[ends[1]]).save()
+        return ends
 
     def foreign_network(self):
         """Second network with its own core: core-b - dist-b - server-b"""
@@ -564,17 +573,17 @@ class DerivedViewTests(TestCase):
         self.access_link(self.dist1, dist, lag=True)
         self.assertEqual(self.impact(self.core1, self.core2)[1][self.server][0], OUTAGE)
         tab = f'{self.dist1.get_absolute_url()}dependencies/'
-        self.assertContains(self.client.get(tab), 'Not followed (access port)')
+        self.assertContains(self.client.get(tab), 'Not followed (network boundary)')
         self.access_link(self.dist1, dist, ('tagged', 'tagged'))
         self.assertNotIn(self.server, self.impact(self.core1, self.core2)[1])
-        self.assertNotContains(self.client.get(tab), 'Not followed (access port)')
+        self.assertNotContains(self.client.get(tab), 'Not followed (network boundary)')
 
     def test_access_boundary_is_visible_and_masked(self):
         self.client.force_login(self.admin)
         self.configure()
         self.access_link(self.dist1, self.lonely)
         self.assertNotIn(self.lonely, self.impact(self.dist1)[1])
-        self.assertContains(self.client.get('/plugins/dependencies/redundancy/'), 'connected via access ports only')
+        self.assertContains(self.client.get('/plugins/dependencies/redundancy/'), 'connected via network boundaries only')
         tab = f'{self.dist1.get_absolute_url()}dependencies/'
         self.assertContains(self.client.get(tab), 'lonely-switch')
         user = User.objects.create(username='limited_boundary')
@@ -582,7 +591,7 @@ class DerivedViewTests(TestCase):
         grant(user, Dependency, ['view'])
         self.client.force_login(user)
         r = self.client.get(tab)
-        self.assertContains(r, 'Not followed (access port)')
+        self.assertContains(r, 'Not followed (network boundary)')
         self.assertNotContains(r, 'lonely-switch')
 
     def branch(self, name, *hubs, role='dist', status='active', roles=('hub', 'spoke'), tunnel=None):
@@ -677,6 +686,48 @@ class DerivedViewTests(TestCase):
         z = self.impact(self.core1, self.core2)[1]
         self.assertEqual((z[self.dist1][0], z[vpn][0]), (OUTAGE, OUTAGE))  # core_b is no alternative path
         self.assertFalse({router, core_b} & set(z))
+
+    def test_boundary_tag(self):
+        """VPN router with a port in the DMZ and one at the core; its firewall blocks the traffic between them."""
+        self.client.force_login(self.admin)
+        tag = Tag.objects.create(name='Boundary', slug='boundary')
+        vpn, firewall = self.vpn_gateway(), self.vpn_gateway('firewall')
+        router = self.branch('b1', vpn)[0]
+        dt = self.core1.device_type
+        dmz, web, direct = (Device.objects.create(name=n, site=self.site, device_type=dt, role=self.roles[r])
+                            for n, r in (('dmz-switch', 'dist'), ('dmz-web', 'server'), ('dmz-direct', 'server')))
+        self.access_link(firewall, dmz, ('tagged', 'tagged'))
+        self.access_link(dmz, web)
+        self.access_link(vpn, direct, ('', ''))[0].tags.add(tag)  # an end device stays dependent on the router
+        ports = self.access_link(vpn, dmz, ('', ''), lag=True)
+        tab = f'{dmz.get_absolute_url()}dependencies/'
+
+        def levels(device):
+            z = self.impact(device)[1]
+            return [z.get(d, (0,))[0] for d in (dmz, web, direct, router)]
+
+        for setting in (None, tag):  # without tagged port or without the setting: the VPN router is a path to the core
+            self.configure(boundary_tag=setting)
+            self.assertEqual(levels(firewall), [DEGRADED, 0, 0, 0])
+        self.assertNotContains(self.client.get(tab), 'Not followed')
+
+        for access_links in ('both', 'follow'):
+            self.configure(boundary_tag=tag, access_links=access_links)
+            for port in (*ports, *(p.lag for p in ports)):  # either end, member or LAG
+                with self.subTest(access_links=access_links, port=str(port), device=str(port.device)):
+                    port.tags.add(tag)
+                    self.assertEqual(levels(firewall), [OUTAGE, OUTAGE, 0, 0])
+                    self.assertEqual(levels(vpn), [0, 0, OUTAGE, OUTAGE])
+                    r = self.client.get(tab)
+                    self.assertContains(r, 'Not followed (network boundary)')
+                    self.assertContains(r, 'vpn-hq')
+                    port.tags.remove(tag)
+
+        ports[0].tags.add(tag)
+        r = self.client.get('/plugins/dependencies/redundancy/')
+        self.assertIn(dmz, {c['obj']: c['devices'] for c in r.context['causes']}[firewall])
+        self.configure(boundary_tag=None)
+        self.assertEqual(levels(firewall), [DEGRADED, 0, 0, 0])
 
     def test_stack_maintenance(self):
         self.client.force_login(self.admin)
