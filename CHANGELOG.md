@@ -5,7 +5,7 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 Up to 1.x: schema versions per custom object type according to PEP 440, Git tag `schema-<version>`.
 
-## [Unreleased]
+## [2.1.0] – 2026-12-04
 ### Changed
 - Detail pages: the *Dependencies* panel moved from below the rack elevations to a compact card in the left column (counts, impact analysis, link to details). The full lists are in the new *Dependencies* tab (requires `view_dependency`).
 

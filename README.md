@@ -58,23 +58,23 @@ view are never shown – only their number.
 ## Installation
 
 The plugin is not published on PyPI. Install it from the GitHub release archive – this works without `git`, also in the
-netbox-docker image. Replace `v2.0.1` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
+netbox-docker image. Replace `v2.1.0` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
 you want.
 
 **NetBox installed from source (systemd):**
 
 ```bash
-sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.0.1.tar.gz
+sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz
 
 # keep the plugin when NetBox is upgraded (upgrade.sh reinstalls local_requirements.txt)
-echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.0.1.tar.gz" | \
+echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz" | \
   sudo tee -a /opt/netbox/local_requirements.txt
 ```
 
 **netbox-docker:** add to `plugin_requirements.txt`
 
 ```text
-https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.0.1.tar.gz
+https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz
 ```
 
 and to `Dockerfile-Plugins` (build `netbox`, `netbox-worker` and `netbox-housekeeping` from it via `docker-compose.override.yml`):

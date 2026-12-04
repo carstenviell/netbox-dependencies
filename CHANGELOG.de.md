@@ -5,7 +5,7 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<version>`.
 
-## [Unveröffentlicht]
+## [2.1.0] – 2026-12-04
 ### Geändert
 - Detailseiten: Der Bereich *Abhängigkeiten* steht nicht mehr unter der Rack-Ansicht, sondern als kompakte Karte in der linken Spalte (Anzahl, Impact-Analyse, Link zu den Details). Die vollständigen Listen stehen im neuen Tab *Abhängigkeiten* (Recht `view_dependency`).
 

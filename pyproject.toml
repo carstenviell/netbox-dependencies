@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netbox-dependencies"
-version = "2.0.1"
+version = "2.1.0"
 description = "NetBox plugin to document dependencies (business process -> application -> VM -> cluster/host -> network -> power) and analyse the impact of outages and maintenance."
 authors = [{ name = "Carsten Viell" }]
 license = { text = "Apache-2.0" }
