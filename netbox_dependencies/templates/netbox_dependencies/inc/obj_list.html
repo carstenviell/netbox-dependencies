@@ -1,0 +1,1 @@
+{% load i18n helpers %}{% for o in objs %}{{ o|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if hidden %} <span class="text-muted">{% blocktrans count n=hidden %}(+{{ n }} hidden object){% plural %}(+{{ n }} hidden objects){% endblocktrans %}</span>{% endif %}{% if not objs and not hidden %}{{ ''|placeholder }}{% endif %}

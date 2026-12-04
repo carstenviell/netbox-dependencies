@@ -23,6 +23,7 @@
     </div>
   </form>
 
+  {% include 'netbox_dependencies/inc/network_hint.html' %}
   {% if no_seeds %}<div class="alert alert-warning">{% trans "Please select at least one starting object." %}</div>{% endif %}
 
   {% if analysed %}

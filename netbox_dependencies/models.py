@@ -1,7 +1,7 @@
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 from django.urls import reverse
@@ -9,7 +9,8 @@ from django.utils.translation import gettext_lazy as _
 
 from netbox.models import NetBoxModel
 
-from .choices import CriticalityChoices, DependencyTypeChoices, DEPENDENCY_MODELS_Q, GROUP_MEMBER_MODELS_Q
+from .choices import (CriticalityChoices, DEPENDENCY_MODELS_Q, DependencyTypeChoices, GROUP_MEMBER_MODELS_Q,
+                      StackMaintenanceChoices)
 
 
 class _Named(NetBoxModel):
@@ -149,3 +150,58 @@ class Dependency(NetBoxModel):
 
     def get_criticality_color(self):
         return CriticalityChoices.colors.get(self.criticality)
+
+
+class DependencySettings(NetBoxModel):
+    """Singleton (pk=1): how dependencies are derived from the NetBox documentation."""
+    core_roles = models.ManyToManyField(
+        'dcim.DeviceRole', verbose_name=_('core roles'), blank=True, related_name='+',
+        help_text=_('Devices with these roles are the reference point: a device without a cable path to one of them is '
+                    'isolated. Empty: network dependencies are not derived from the cabling.'),
+    )
+    transit_roles = models.ManyToManyField(
+        'dcim.DeviceRole', verbose_name=_('forwarding roles'), blank=True, related_name='+',
+        help_text=_('Devices that forward traffic towards the core, e.g. distribution and access switches, or firewalls '
+                    'with networks behind them. All other devices are end points and never count as a detour. '
+                    'Every role must be selected, child roles are not included.'),
+    )
+    stack_maintenance = models.CharField(
+        verbose_name=_('stack maintenance'), max_length=20, choices=StackMaintenanceChoices,
+        default=StackMaintenanceChoices.MEMBER,
+        help_text=_('What happens to the other members of a virtual chassis when one member is maintained'),
+    )
+    stack_exceptions = models.ManyToManyField(
+        'dcim.VirtualChassis', verbose_name=_('stack maintenance exceptions'), blank=True, related_name='+',
+        help_text=_('The opposite applies to these virtual chassis'),
+    )
+    report_partial = models.BooleanField(
+        verbose_name=_('report partial failures'), default=True,
+        help_text=_('A device that loses one of several uplinks or power supplies is reported as degraded'),
+    )
+    qdevice_votes = models.PositiveSmallIntegerField(
+        verbose_name=_('QDevice votes per cluster'), default=0, validators=[MaxValueValidator(10)],
+        help_text=_('0 = no QDevice (default with 3+ hosts)'),
+    )
+    no_ha_tag = models.SlugField(
+        verbose_name=_('tag for VMs without HA'), max_length=100, blank=True,
+        help_text=_('Optional, plausibility check only'),
+    )
+
+    class Meta:
+        verbose_name = _('dependency settings')
+        verbose_name_plural = _('dependency settings')
+
+    def __str__(self):
+        return str(_('Dependency settings'))
+
+    def get_absolute_url(self):
+        return reverse('plugins:netbox_dependencies:settings')
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+    def restarts_as_stack(self, virtual_chassis):
+        """True if all members of the virtual chassis restart together during maintenance."""
+        whole = self.stack_maintenance == StackMaintenanceChoices.STACK
+        return whole != self.stack_exceptions.filter(pk=virtual_chassis.pk).exists()

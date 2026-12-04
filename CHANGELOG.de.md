@@ -5,6 +5,20 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<version>`.
 
+## [2.2.0] – 2026-12-04
+### Neu
+- **Netzwerk-Abhängigkeiten werden live abgeleitet**, aus Verkabelung und Virtual Chassis: Ein Gerät fällt aus, wenn es keinen Kabelweg zu einem Core-Gerät mehr hat. Redundanzgruppen und Abhängigkeiten für Switch-Netze sind nicht mehr nötig. Core- und weiterleitende Geräte werden über die Geräterolle ausgewählt.
+- **Einstellungsseite** (*Abhängigkeiten → Einstellungen*, Superuser): Core-Rollen, weiterleitende Rollen, Stack-Wartung (einzeln oder ganzer Stack, mit Ausnahmen), Teilausfälle, Vorbelegung für QDevice-Stimmen und Tag für VMs ohne HA.
+- **Redundanzprüfung** mit CSV-Export: einzelne Ausfallpunkte bei Strom und Netzwerk, Geräte mit mehreren Netzteilen an einer gemeinsamen Quelle, mit nur einem oder mit undokumentierten Netzteilen, weiterleitende Geräte ohne Weg zum Core.
+- Tab *Abhängigkeiten* an Geräten: Uplinks, Stromquellen und einzelne Ausfallpunkte. Abhängigkeitsbaum: Uplinks.
+
+### Geändert
+- Impact-Analyse: Ein Gerät, das einen von mehreren Uplinks oder eines von mehreren Netzteilen verliert, wird jetzt als *degradiert* gemeldet, harte Abhängigkeiten geben das weiter. In den Einstellungen abschaltbar.
+- Verkabelung und Strom werden mit einer festen Zahl von Abfragen gelesen statt mit mehreren je Interface.
+
+### Behoben
+- Waren zwei Switches miteinander oder mit einem noch laufenden gemeinsamen Nachbarn verbunden, wurden Geräte hinter einem ausgefallenen Core nicht als isoliert gemeldet.
+
 ## [2.1.0] – 2026-12-04
 ### Geändert
 - Detailseiten: Der Bereich *Abhängigkeiten* steht nicht mehr unter der Rack-Ansicht, sondern als kompakte Karte in der linken Spalte (Anzahl, Impact-Analyse, Link zu den Details). Die vollständigen Listen stehen im neuen Tab *Abhängigkeiten* (Recht `view_dependency`).

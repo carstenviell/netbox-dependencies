@@ -6,8 +6,11 @@ so the scenario tests run without a database. Ported 1:1 from the former custom 
 Propagation rules
   Power      power panel -> power feed -> device (a device fails when ALL connected power ports
              have no source left; a PDU outlet counts as a source)
-  Cabling    a device is isolated (outage) when ALL cabled peers have failed. Partly affected
-             devices are not guessed - redundancy is modelled with redundancy groups.
+  Network    with core devices: a device that normally has a cable path to a core device fails when
+             no path is left. Only core and forwarding (transit) devices pass traffic on.
+  Cabling    devices without a path to a core device (or no core devices given): isolated (outage)
+             when ALL cabled peers have failed.
+  Partial    (report_partial) one of several uplinks or power supplies lost -> degraded
   Cluster    outage when fewer than the majority of votes (hosts + QDevice) is available.
   VMs        a VM with a host (device) set is bound to that host (no HA / pinned) and fails with
              it. A VM with only a cluster set is an HA VM and depends on the cluster only.
@@ -17,7 +20,7 @@ Propagation rules
                degraded  -> source becomes degraded at most
                none      -> no effect
 """
-from collections import defaultdict
+from collections import defaultdict, deque
 
 from django.utils.translation import gettext as _
 
@@ -29,8 +32,73 @@ def level_text(level):
     return {OUTAGE: _('outage'), DEGRADED: _('degraded')}[level]
 
 
+def network_depths(core, transit, net_links, down=()):
+    """
+    Breadth-first search from all available core devices: {device_key: hops to the nearest core device}.
+    Only core and transit devices are expanded, so a server with two network cards is no detour.
+    """
+    depth = {c: 0 for c in core if c not in down}
+    queue = deque(depth)
+    while queue:
+        dev = queue.popleft()
+        if dev not in core and dev not in transit:
+            continue
+        for peer in net_links.get(dev, ()):
+            if peer not in depth and peer not in down:
+                depth[peer] = depth[dev] + 1
+                queue.append(peer)
+    return depth
+
+
+def uplinks(core, transit, net_links, depth):
+    """{device_key: [core/transit neighbours closer to the core]}"""
+    return {dev: sorted({p for p in net_links.get(dev, ()) if (p in core or p in transit) and p in depth
+                         and depth[p] < depth[dev]})
+            for dev in depth if depth[dev]}
+
+
+def network_single_points(core, transit, net_links):
+    """{core/transit device: {devices that lose every path to the core if only this device fails}}"""
+    base = set(network_depths(core, transit, net_links))
+    result = {}
+    # ponytail: one search per switch, O(switches * cables); use a dominator tree if thousands of switches get slow
+    for dev in base & (set(core) | set(transit)):
+        lost = base - set(network_depths(core, transit, net_links, down={dev})) - {dev}
+        if lost:
+            result[dev] = lost
+    return result
+
+
+def power_single_points(device_power, feed_panel):
+    """{power source: {devices without any power if only this source fails}} - panels, feeds, PDUs, UPSs"""
+    consumers = defaultdict(set)
+    for dev, ports in device_power.items():
+        for port in ports:
+            for source in port:
+                consumers[source].add(dev)
+    for feed, panel in feed_panel.items():
+        if panel is not None:
+            consumers[panel].add(feed)
+    result = {}
+    for start in list(consumers):
+        down, queue = {start}, deque([start])
+        while queue:
+            for k in consumers.get(queue.popleft(), ()):
+                if k in down:
+                    continue
+                ports = [p for p in device_power.get(k, ()) if p]
+                if k in feed_panel or (ports and all(all(q in down for q in p) for p in ports)):
+                    down.add(k)
+                    queue.append(k)
+        lost = {k for k in down if k in device_power} - {start}
+        if lost:
+            result[start] = lost
+    return result
+
+
 def compute_impact(seeds, names, feed_panel, device_power, device_links, cluster_hosts, vms, groups, edges,
-                   scenario='outage', qdevice_votes=0):
+                   scenario='outage', qdevice_votes=0, core=(), transit=(), net_links=None, report_partial=False,
+                   seed_reasons=None):
     """
     All objects are referenced by hashable keys.
       seeds         [key]                       starting objects
@@ -42,6 +110,8 @@ def compute_impact(seeds, names, feed_panel, device_power, device_links, cluster
       vms           [(vm_key, cluster_key|None, dev_key|None, bound: bool)]
       groups        [(group_key, [member_key], min_active)]
       edges         [(source_key, target_key, criticality)]
+      core, transit sets of device keys; net_links {dev_key: {peer dev_key}} (see network_depths)
+      seed_reasons  {key: str}                  reason for starting objects that were not selected by the user
     Returns (state {key: level}, reason {key: str}, hints [str]).
     """
     state, reason, hints = {}, {}, []
@@ -60,7 +130,11 @@ def compute_impact(seeds, names, feed_panel, device_power, device_links, cluster
         return True
 
     for k in seeds:
-        mark(k, OUTAGE, _('starting object'))
+        mark(k, OUTAGE, (seed_reasons or {}).get(k) or _('starting object'))
+
+    net_links = net_links or {}
+    connected = network_depths(core, transit, net_links)  # normal state, without any outage
+    device_uplinks = uplinks(core, transit, net_links, connected) if report_partial else {}
 
     for _round in range(1000):  # fixpoint iteration; states only rise monotonically
         changed = False
@@ -75,9 +149,30 @@ def compute_impact(seeds, names, feed_panel, device_power, device_links, cluster
             ports = [p for p in ports if p]
             if ports and all(all(level(q) == OUTAGE for q in p) for p in ports):
                 changed |= mark(dev, OUTAGE, _('no power supply left (all power ports)'))
+            elif report_partial:
+                dead = sum(1 for p in ports if all(level(q) == OUTAGE for q in p))
+                if dead:
+                    changed |= mark(dev, DEGRADED, _('%(dead)s of %(total)s power supplies without power')
+                                    % {'dead': dead, 'total': len(ports)})
 
-        # Cabling: all peers gone -> isolated
+        # Network: is there still a cable path to a core device?
+        if connected:
+            reachable = network_depths(core, transit, net_links, down={k for k, lvl in state.items() if lvl == OUTAGE})
+            for dev in connected:
+                if dev in core:
+                    continue
+                if dev not in reachable:
+                    changed |= mark(dev, OUTAGE, _('isolated: no cable path to the core left'))
+                    continue
+                lost = [u for u in device_uplinks.get(dev, ()) if level(u) == OUTAGE]
+                if lost:
+                    changed |= mark(dev, DEGRADED, _('uplink %(names)s failed, the core is still reachable')
+                                    % {'names': ', '.join(n(u) for u in lost)})
+
+        # Cabling without known core: all peers gone -> isolated
         for dev, peers in device_links.items():
+            if dev in connected:
+                continue
             peers = [p for p in peers if p is not None]
             if peers and all(level(p) == OUTAGE for p in peers):
                 changed |= mark(dev, OUTAGE, _('isolated: all cabled peers failed'))

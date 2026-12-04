@@ -5,6 +5,20 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 Up to 1.x: schema versions per custom object type according to PEP 440, Git tag `schema-<version>`.
 
+## [2.2.0] – 2026-12-04
+### Added
+- **Network dependencies are derived live** from cabling and virtual chassis: a device fails when it has no cable path to a core device left. Redundancy groups and dependencies for switch networks are no longer needed. Core and forwarding devices are selected by device role.
+- **Settings page** (*Dependencies → Settings*, superusers): core roles, forwarding roles, stack maintenance (one by one or whole stack, with exceptions), partial failures, defaults for QDevice votes and the no-HA tag.
+- **Redundancy check** with CSV export: single points of failure for power and network, devices with several power supplies on a common source, with a single power supply or with undocumented ones, forwarding devices without a path to the core.
+- *Dependencies* tab of devices: uplinks, power sources and single points of failure. Dependency tree: uplinks.
+
+### Changed
+- Impact analysis: a device that loses one of several uplinks or power supplies is now reported as *degraded*, and hard dependencies pass this on. Can be switched off in the settings.
+- Cabling and power are read with a constant number of queries instead of several per interface.
+
+### Fixed
+- If two switches were connected to each other or to a common neighbour that was still running, devices behind a failed core were not reported as isolated.
+
 ## [2.1.0] – 2026-12-04
 ### Changed
 - Detail pages: the *Dependencies* panel moved from below the rack elevations to a compact card in the left column (counts, impact analysis, link to details). The full lists are in the new *Dependencies* tab (requires `view_dependency`).

@@ -36,19 +36,31 @@ Applikationen und weiteren Objekte mit der Stufe *Ausfall* oder *degradiert* und
 (Neustart / Live-Migration) und Befunde zur Datenqualität; mit CSV-Export. Die Ausbreitung berücksichtigt:
 
 - **Strom:** Unterverteilung → Stromkreis → Netzteil; eine PDU zählt als Quelle.
-- **Verkabelung:** Ein Gerät gilt als isoliert, wenn alle verkabelten Gegenstellen ausgefallen sind (auch über
-  einseitig terminierte Leitungen).
+- **Netzwerk:** Ein Gerät fällt aus, wenn es keinen Kabelweg zu einem Core-Gerät mehr hat. Das wird live aus Verkabelung
+  (auch über Patchpanels) und Virtual Chassis abgeleitet – für Switches sind keine Gruppen oder Abhängigkeiten nötig.
+  Voraussetzung sind die Core-Rollen in den [Einstellungen](#einstellungen); ohne sie gilt ein Gerät nur dann als isoliert,
+  wenn alle direkten Gegenstellen ausgefallen sind.
+- **Teilausfälle:** Der Verlust eines von mehreren Uplinks oder Netzteilen wird als *degradiert* gemeldet.
+- **Stack-Wartung:** Bei geplanter Wartung werden die Mitglieder eines Virtual Chassis einzeln oder gemeinsam betrachtet.
 - **Cluster-Quorum:** Mehrheit der Hosts, optional mit QDevice-Stimmen.
 - **VMs:** Eine VM mit eingetragenem Host ist an diesen gebunden, eine VM nur mit Cluster ist eine HA-VM.
 - **Redundanzgruppen:** Die Stufe hängt von der geforderten Mindestzahl aktiver Mitglieder ab.
 - **Abhängigkeitskanten:** Die Kritikalität bestimmt, was weitergegeben wird.
+
+**Redundanzprüfung** (*Abhängigkeiten → Redundanzprüfung*, mit CSV-Export) findet fehlende oder nur scheinbare Redundanz:
+
+- einzelne Ausfallpunkte bei Strom (Unterverteilung, Stromkreis, USV, PDU) und Netzwerk (Switch) samt abhängiger Geräte
+- Geräte mit mehreren Netzteilen an einer gemeinsamen Quelle, mit nur einem Netzteil oder mit Netzteilen ohne
+  dokumentierte Quelle
+- weiterleitende Geräte ohne dokumentierten Kabelweg zum Core
 
 **Abhängigkeitsbaum** (Button an jedem unterstützten Objekt): mehrstufig, was das Objekt *benötigt* und *von wem es
 benötigt wird*, optional mit den direkten Kabelverbindungen.
 
 **Detailseiten** von Geräten, VMs, Clustern, Leitungen, Unterverteilungen, Stromkreisen und Diensten zeigen links eine
 kompakte Karte *Abhängigkeiten* (Anzahl, Impact-Analyse) und einen Tab *Abhängigkeiten* mit den direkten Abhängigkeiten
-und Buttons für Baum, Impact-Analyse und „Abhängigkeit hinzufügen“.
+und Buttons für Baum, Impact-Analyse und „Abhängigkeit hinzufügen“. Bei Geräten zeigt der Tab zusätzlich, was aus der
+Dokumentation abgeleitet wird: Uplinks, Stromquellen und einzelne Ausfallpunkte.
 
 **Berechtigungen werden beachtet:** Die Analyse rechnet immer auf der gesamten Infrastruktur, Objekte ohne
 Leseberechtigung werden aber nie angezeigt – nur ihre Anzahl.
@@ -60,23 +72,23 @@ Leseberechtigung werden aber nie angezeigt – nur ihre Anzahl.
 ## Installation
 
 Das Plugin liegt nicht auf PyPI. Installiert wird aus dem GitHub-Release-Archiv – das funktioniert ohne `git`, auch im
-netbox-docker-Image. `v2.1.0` ggf. durch das gewünschte [Release](https://github.com/carstenviell/netbox-dependencies/releases)
+netbox-docker-Image. `v2.2.0` ggf. durch das gewünschte [Release](https://github.com/carstenviell/netbox-dependencies/releases)
 ersetzen.
 
 **NetBox aus dem Quellcode (systemd):**
 
 ```bash
-sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz
+sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
 
 # bleibt bei NetBox-Upgrades erhalten (upgrade.sh installiert local_requirements.txt neu)
-echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz" | \
+echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz" | \
   sudo tee -a /opt/netbox/local_requirements.txt
 ```
 
 **netbox-docker:** in `plugin_requirements.txt`
 
 ```text
-https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz
+https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
 ```
 
 und in `Dockerfile-Plugins` (aus dem `netbox`, `netbox-worker` und `netbox-housekeeping` per `docker-compose.override.yml` gebaut werden):
@@ -106,11 +118,24 @@ sudo systemctl restart netbox netbox-rq
 
 Docker: `docker compose build --no-cache && docker compose up -d` – die Migrationen laufen beim Start automatisch.
 
+### Einstellungen
+
+*Abhängigkeiten → Einstellungen* (nur Superuser; Änderungen stehen im Changelog):
+
+| Einstellung | Bedeutung | Standard |
+|---|---|---|
+| Core-Rollen | Geräterollen, die der Bezugspunkt des Netzwerks sind | leer = Netzwerk-Abhängigkeiten werden nicht abgeleitet |
+| Weiterleitende Rollen | Geräterollen, die Verkehr in Richtung Core weiterleiten, z. B. Distribution- und Access-Switches oder Firewalls mit Netzen dahinter. Alle anderen Geräte sind Endpunkte: Ein Server mit zwei Netzwerkkarten ist kein Umweg. | leer |
+| Stack-Wartung | Mitglieder eines Virtual Chassis werden *einzeln* gewartet oder der *ganze Stack* startet neu | einzeln |
+| Ausnahmen Stack-Wartung | Virtual Chassis, für die das Gegenteil gilt | leer |
+| Teilausfälle melden | Verlust eines von mehreren Uplinks oder Netzteilen gilt als *degradiert* | an |
+| QDevice-Stimmen, Tag für VMs ohne HA | Vorbelegung der Impact-Analyse | 0 / leer |
+
 ### Berechtigungen
 
 | Aufgabe | Berechtigung |
 |---|---|
-| Impact-Analyse, Abhängigkeitsbaum, Bereich auf Detailseiten | `netbox_dependencies.view_dependency` |
+| Impact-Analyse, Redundanzprüfung, Abhängigkeitsbaum, Bereich auf Detailseiten | `netbox_dependencies.view_dependency` |
 | Modell ansehen / pflegen | `view` / `add` / `change` / `delete` auf Geschäftsprozess, Applikation, Redundanzgruppe (Mitglied), Abhängigkeit |
 
 Ergebnisse enthalten nur Objekte, die der Benutzer sehen darf (Objektberechtigungen gelten).
@@ -119,6 +144,10 @@ Ergebnisse enthalten nur Objekte, die der Benutzer sehen darf (Objektberechtigun
 
 Neues Release-Archiv installieren (auch in `local_requirements.txt` bzw. `plugin_requirements.txt` anpassen), danach
 `migrate` und Neustart (Docker: neu bauen).
+
+**Auf 2.2:** Unter *Abhängigkeiten → Einstellungen* die Core- und weiterleitenden Rollen setzen und die Impact-Analyse mit
+den Erwartungen vergleichen. Redundanzgruppen und Abhängigkeiten, die nur das Switch-Netz beschreiben, sind danach
+überflüssig und können gelöscht werden. Das Plugin löscht sie nie selbst, sie gelten weiter.
 
 ### Umstieg von 1.x (Custom Objects + Custom Scripts)
 
@@ -150,22 +179,27 @@ in NetBox gewählt hat (*Profil → Einstellungen → Sprache*); für Sprachen o
 
 1. **Bindung von VMs:** Ist bei einer VM ein Host eingetragen, ist sie an diesen gebunden (kein HA oder
    Hostfixierung). Ist nur der Cluster eingetragen, ist sie eine HA-VM. Davon hängt die Impact-Analyse ab.
-2. **Redundanz** wird ausschließlich über Redundanzgruppen modelliert – nie aus der Verkabelung geraten.
+2. **Redundanzgruppen** sind nur für Redundanz da, die nicht in der Verkabelung steckt, z. B. zwei Domain Controller oder
+   ein Firewall-HA-Paar. Switch-Netze werden aus Verkabelung und Virtual Chassis abgeleitet.
 3. **Keine doppelten Kanten:** VM → Cluster, Host → Cluster, Verkabelung und Strom liest das Plugin aus den
    NetBox-Kernobjekten; dafür keine Abhängigkeiten anlegen.
 
 ```
 Geschäftsprozess "Abrechnung"
   └─ benötigt [hart] → Applikation "ERP"
-        ├─ läuft auf [hart] → VM "erp01" ─→ Cluster ─→ Hosts ─→ Strom
-        ├─ authentifiziert über [hart] → Applikation "Active Directory"
-        │     └─ läuft auf [hart] → Redundanzgruppe "DCs" (min. 1 von 2)
-        └─ benötigt [hart] → Redundanzgruppe "Access-Switche" (min. 1 von 2)
-              └─ benötigt [hart] → Redundanzgruppe "Core-Switche" (min. 1 von 2)
+        ├─ läuft auf [hart] → VM "erp01" ─→ Cluster ─→ Hosts ─→ Netzwerk und Strom (abgeleitet)
+        └─ authentifiziert über [hart] → Applikation "Active Directory"
+              └─ läuft auf [hart] → Redundanzgruppe "DCs" (min. 1 von 2)
 ```
 
 ## Grenzen
 
+- **Nur der physische Weg:** VLANs, Spanning Tree, Routing und Bandbreite werden nicht geprüft, Funkstrecken zählen nicht.
+  Reine Management-Interfaces sind kein Datenweg.
+- **Leitungen mit zwei dokumentierten Enden** zählen als direkte Verbindung der beiden Geräte; ein Ausfall der Leitung
+  selbst unterbricht diesen Weg nicht.
+- **Strom:** Ein Gerät gilt als versorgt, solange ein Netzteil Strom hat. Geräte, die mehrere benötigen, sind nicht
+  abgebildet.
 - **Konservativ:** Verliert ein Cluster das Quorum, gelten alle seine VMs als ausgefallen.
 - **Keine Kapazitätsprüfung:** Ob die verbleibenden Hosts genug Ressourcen haben, wird nicht geprüft.
 - **Ceph** wird nicht eigens modelliert; ein Storage-Netz bildest du über Redundanzgruppen und Abhängigkeiten ab.

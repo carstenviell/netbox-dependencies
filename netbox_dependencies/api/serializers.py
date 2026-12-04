@@ -5,7 +5,8 @@ from netbox.api.fields import ContentTypeField
 from netbox.api.serializers import NetBoxModelSerializer
 
 from ..choices import DEPENDENCY_MODELS_Q, GROUP_MEMBER_MODELS_Q
-from ..models import Application, BusinessProcess, Dependency, RedundancyGroup, RedundancyGroupMember
+from ..models import (Application, BusinessProcess, Dependency, DependencySettings, RedundancyGroup,
+                      RedundancyGroupMember)
 
 BASE = 'plugins-api:netbox_dependencies-api:'
 
@@ -94,3 +95,12 @@ class DependencySerializer(NetBoxModelSerializer):
             _check_object(self, data.get(f'{side}_type') or getattr(self.instance, f'{side}_type'),
                           data.get(f'{side}_id', getattr(self.instance, f'{side}_id', None)), f'{side}_id')
         return data
+
+
+class DependencySettingsSerializer(NetBoxModelSerializer):
+    """No API endpoint - only needed by NetBox to serialize the object for event rules."""
+    class Meta:
+        model = DependencySettings
+        fields = ('id', 'display', 'core_roles', 'transit_roles', 'stack_maintenance', 'stack_exceptions',
+                  'report_partial', 'qdevice_votes', 'no_ha_tag', 'created', 'last_updated')
+        brief_fields = ('id', 'display')

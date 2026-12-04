@@ -1,0 +1,20 @@
+{% extends 'generic/_base.html' %}
+{% load i18n form_helpers %}
+
+{% block title %}{% trans "Dependency settings" %}{% endblock %}
+
+{% block content %}
+  <form method="post" class="object-edit mt-3">
+    {% csrf_token %}
+    {% render_errors form %}
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Network" %}</h2>
+      <div class="card-body">{% for field in form.network_fields %}{% render_field field %}{% endfor %}</div>
+    </div>
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Analysis" %}</h2>
+      <div class="card-body">{% for field in form.analysis_fields %}{% render_field field %}{% endfor %}</div>
+    </div>
+    <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
+  </form>
+{% endblock %}

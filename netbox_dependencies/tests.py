@@ -8,13 +8,17 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.test import SimpleTestCase, TestCase
 
-from dcim.models import Device, DeviceRole, DeviceType, Manufacturer, Site
+from core.models import ObjectChange
+from dcim.models import (Cable, Device, DeviceRole, DeviceType, Interface, Manufacturer, PowerFeed, PowerOutlet,
+                         PowerPanel, PowerPort, Site, VirtualChassis)
 from users.models import User
 from utilities.exceptions import AbortRequest
 
-from .engine import DEGRADED, OUTAGE, build_tree, compute_impact, find_cycles, invert
+from .engine import (DEGRADED, OUTAGE, build_tree, compute_impact, find_cycles, invert, network_single_points,
+                     power_single_points)
 from .graph import endpoints
-from .models import Application, BusinessProcess, Dependency, RedundancyGroup, RedundancyGroupMember
+from .models import (Application, BusinessProcess, Dependency, DependencySettings, RedundancyGroup,
+                     RedundancyGroupMember)
 
 
 def base():
@@ -142,6 +146,75 @@ class EngineScenarios(SimpleTestCase):
         self.assertEqual(endpoints(NS(connected_endpoints=[], _path=NS(path_objects=[['itf'], ['cable'], [pp]]))), [])
         self.assertEqual(endpoints(NS(connected_endpoints=None, _path=None)), [])
         self.assertEqual(endpoints(NS(connected_endpoints=[], _path=NS(path_objects=[]))), [])
+
+
+def campus(**over):
+    """Two core and two distribution switches (both pairs interconnected), an access switch, a dual-homed host."""
+    pairs = [('c1', 'c2'), ('d1', 'd2'), ('c1', 'd1'), ('c1', 'd2'), ('c2', 'd1'), ('c2', 'd2'),
+             ('d1', 'acc'), ('d2', 'acc'), ('d1', 'host'), ('d2', 'host'), ('acc', 'pc')]
+    links = {}
+    for a, b in pairs + over.pop('extra', []):
+        links.setdefault(a, set()).add(b)
+        links.setdefault(b, set()).add(a)
+    return dict(dict(names={}, feed_panel={}, device_power={}, device_links={k: sorted(v) for k, v in links.items()},
+                     cluster_hosts={'cl': ['host']}, vms=[('vm', 'cl', None, False)], groups=[], edges=[],
+                     core={'c1', 'c2'}, transit={'d1', 'd2', 'acc'}, net_links=links, report_partial=True), **over)
+
+
+class DerivedScenarios(SimpleTestCase):
+    """Network and power dependencies derived from the documentation - no groups, no edges."""
+
+    def state(self, seeds, **over):
+        return compute_impact(seeds, **campus(**over))[0]
+
+    def test_both_cores(self):
+        z = self.state(['c1', 'c2'])
+        self.assertEqual({k for k, v in z.items() if v == OUTAGE}, {'c1', 'c2', 'd1', 'd2', 'acc', 'host', 'pc', 'cl', 'vm'})
+
+    def test_without_core_roles_as_before(self):
+        self.assertEqual(self.state(['c1', 'c2'], core=(), transit=()), {'c1': OUTAGE, 'c2': OUTAGE})
+
+    def test_one_core(self):
+        self.assertEqual(self.state(['c1']), {'c1': OUTAGE, 'd1': DEGRADED, 'd2': DEGRADED})
+        self.assertEqual(self.state(['c1'], report_partial=False), {'c1': OUTAGE})
+
+    def test_one_distribution_switch_does_not_degrade_the_core(self):
+        self.assertEqual(self.state(['d1']), {'d1': OUTAGE, 'acc': DEGRADED, 'host': DEGRADED})
+
+    def test_both_distribution_switches(self):
+        z = self.state(['d1', 'd2'])
+        self.assertEqual((z['host'], z['acc'], z['pc'], z['vm']), (OUTAGE,) * 4)
+        self.assertNotIn('c1', z)
+
+    def test_server_is_no_detour(self):
+        # the host is also cabled to the access switch: traffic must not pass through it
+        z = self.state(['d1', 'd2'], extra=[('host', 'other'), ('other', 'c1')])
+        self.assertEqual((z['acc'], z['host']), (OUTAGE, OUTAGE))
+        self.assertNotIn('other', z)
+
+    def test_network_single_points(self):
+        g = campus()
+        self.assertEqual(network_single_points(g['core'], g['transit'], g['net_links']), {'acc': {'pc'}})
+        self.assertEqual(network_single_points({'c1'}, {'c2', 'd1', 'd2', 'acc'}, g['net_links'])['c1'],
+                         {'c2', 'd1', 'd2', 'acc', 'host', 'pc'})
+
+    def test_partial_power(self):
+        power = {'srv': [['pduA'], ['pduB']], 'pduA': [['f1']], 'pduB': [['f2']]}
+        z = self.state(['pduA'], device_power=power)
+        self.assertEqual(z['srv'], DEGRADED)
+        self.assertNotIn('srv', self.state(['pduA'], device_power=power, report_partial=False))
+        self.assertEqual(self.state(['pduA', 'pduB'], device_power=power)['srv'], OUTAGE)
+
+    def test_power_single_points(self):
+        pdus = {'pduA': [['f1']], 'pduB': [['f2']]}
+        srv = {'srv': [['pduA'], ['pduB']]}
+        self.assertEqual(power_single_points({'srv': [['pduA'], ['pduA']]}, {}), {'pduA': {'srv'}})
+        separate = power_single_points({**srv, **pdus}, {'f1': 'P1', 'f2': 'P2'})
+        self.assertFalse(any('srv' in d for d in separate.values()))
+        same_panel = power_single_points({**srv, **pdus}, {'f1': 'P1', 'f2': 'P1'})
+        self.assertEqual([k for k, d in same_panel.items() if 'srv' in d], ['P1'])
+        # documentation loop: terminates
+        self.assertEqual(power_single_points({'a': [['b']], 'b': [['a']]}, {}), {'a': {'b'}, 'b': {'a'}})
 
 
 def grant(user, model, actions, constraints=None):
@@ -314,6 +387,159 @@ class ModelTests(TestCase):
             'target_id': self.sw1.pk, 'type': 'requires'}, content_type='application/json')
         self.assertEqual(r.status_code, 400)
         self.assertIn('target_id', r.json())
+
+
+class DerivedViewTests(TestCase):
+    """Real cables, stacks and power in the database."""
+    @classmethod
+    def setUpTestData(cls):
+        cls.site = Site.objects.create(name='S', slug='s')
+        dt = DeviceType.objects.create(manufacturer=Manufacturer.objects.create(name='M', slug='m'), model='T', slug='t')
+        cls.roles = {r: DeviceRole.objects.create(name=r, slug=r) for r in ('core', 'dist', 'server', 'pdu')}
+
+        def dev(name, role, **kw):
+            return Device.objects.create(name=name, site=cls.site, device_type=dt, role=cls.roles[role], **kw)
+        cls.vc = VirtualChassis.objects.create(name='STACK-D')
+        cls.core1 = dev('core1', 'core')
+        cls.core2 = dev('core2', 'core')
+        # stack without documented stacking cable, each member has one uplink
+        cls.dist1 = dev('dist1', 'dist', virtual_chassis=cls.vc, vc_position=1)
+        cls.dist2 = dev('dist2', 'dist', virtual_chassis=cls.vc, vc_position=2)
+        cls.server = dev('server1', 'server')
+        cls.pdu = dev('pdu1', 'pdu')
+        cls.lonely = dev('lonely-switch', 'dist')
+        cls.n = 0
+        for a, b, mgmt in ((cls.core1, cls.dist1, False), (cls.core2, cls.dist2, False), (cls.dist1, cls.server, False),
+                           (cls.server, cls.core1, True)):  # management port, no data path
+            cls.n += 1
+            ends = [Interface.objects.create(device=d, name=f'p{cls.n}', type='1000base-t', mgmt_only=mgmt and d == cls.server)
+                    for d in (a, b)]
+            Cable(a_terminations=[ends[0]], b_terminations=[ends[1]]).save()
+        panel = PowerPanel.objects.create(site=cls.site, name='UV1')
+        feed = PowerFeed.objects.create(power_panel=panel, name='F1')
+        Cable(a_terminations=[PowerPort.objects.create(device=cls.pdu, name='in')], b_terminations=[feed]).save()
+        for i in (1, 2):
+            Cable(a_terminations=[PowerPort.objects.create(device=cls.server, name=f'PSU{i}')],
+                  b_terminations=[PowerOutlet.objects.create(device=cls.pdu, name=f'o{i}')]).save()
+        PowerPort.objects.create(device=cls.core1, name='PSU1')  # documented, but not cabled
+        cls.admin = User.objects.create(username='admin_derived', is_superuser=True)
+
+    def configure(self, **fields):
+        s = DependencySettings.load()
+        for k, v in fields.items():
+            setattr(s, k, v)
+        s.save()
+        s.core_roles.set([self.roles['core']])
+        s.transit_roles.set([self.roles['dist']])
+        return s
+
+    def impact(self, *devices, scenario='outage'):
+        r = self.client.get('/plugins/dependencies/impact/', {'scenario': scenario, 'device': [d.pk for d in devices]})
+        self.assertEqual(r.status_code, 200)
+        return r, {row['obj']: (row['level'], str(row['reason'])) for row in r.context['others']}
+
+    def test_settings_page(self):
+        url = '/plugins/dependencies/settings/'
+        user = User.objects.create(username='no_admin')
+        grant(user, DependencySettings, ['view', 'change'])
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        r = self.client.post(url, {'core_roles': [self.roles['core'].pk], 'transit_roles': [self.roles['dist'].pk],
+                                   'stack_maintenance': 'stack', 'stack_exceptions': [self.vc.pk],
+                                   'qdevice_votes': 1, 'no_ha_tag': 'no-ha'}, follow=True)
+        self.assertContains(r, 'Settings saved.')
+        s = DependencySettings.load()
+        self.assertEqual((list(s.core_roles.all()), s.stack_maintenance, s.report_partial, s.qdevice_votes),
+                         ([self.roles['core']], 'stack', False, 1))
+        change = ObjectChange.objects.filter(changed_object_type=ContentType.objects.get_for_model(s),
+                                             action='update').latest('time')
+        self.assertEqual(change.postchange_data['stack_maintenance'], 'stack')
+        self.assertEqual(change.postchange_data['core_roles'], [self.roles['core'].pk])
+        # settings are the default of the impact analysis, an explicit value wins
+        page = self.client.get('/plugins/dependencies/impact/', {'scenario': 'outage', 'device': self.core1.pk})
+        self.assertEqual(page.context['form'].cleaned_data['qdevice_votes'], 1)
+        page = self.client.get('/plugins/dependencies/impact/', {'scenario': 'outage', 'device': self.core1.pk,
+                                                                 'qdevice_votes': 0})
+        self.assertEqual(page.context['form'].cleaned_data['qdevice_votes'], 0)
+
+    def test_settings_serializer_for_event_rules(self):
+        from extras.events import serialize_for_event
+        self.assertEqual(serialize_for_event(self.configure())['stack_maintenance'], 'member')
+
+    def test_impact_follows_cabling(self):
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get('/plugins/dependencies/impact/'), 'No core roles are set')
+        self.configure()
+        r, z = self.impact(self.core1)
+        self.assertNotContains(r, 'No core roles are set')
+        self.assertEqual(z[self.dist1][0], DEGRADED)  # reaches core2 through the stack
+        self.assertNotIn(self.server, z)
+        self.assertContains(r, 'without a documented cable path')  # lonely-switch
+        _r, z = self.impact(self.core1, self.core2)
+        self.assertEqual((z[self.dist1][0], z[self.server][0]), (OUTAGE, OUTAGE))
+        _r, z = self.impact(self.dist1)
+        self.assertEqual(z[self.server][0], OUTAGE)  # the management port is no data path
+
+    def test_stack_maintenance(self):
+        self.client.force_login(self.admin)
+        s = self.configure()
+        self.assertNotIn(self.dist2, self.impact(self.dist1, scenario='maintenance')[1])
+        s = self.configure(stack_maintenance='stack')
+        z = self.impact(self.dist1, scenario='maintenance')[1]
+        self.assertEqual(z[self.dist2], (OUTAGE, 'restarts together with stack STACK-D'))
+        self.assertNotIn(self.dist2, self.impact(self.dist1)[1])  # unplanned outage: only the device itself
+        s.stack_exceptions.add(self.vc)
+        self.assertNotIn(self.dist2, self.impact(self.dist1, scenario='maintenance')[1])
+        self.configure(stack_maintenance='member')  # exception now means: this stack restarts as a whole
+        self.assertIn(self.dist2, self.impact(self.dist1, scenario='maintenance')[1])
+
+    def test_redundancy_page(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        url = '/plugins/dependencies/redundancy/'
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual({(str(c['obj']), c['count']) for c in r.context['causes']},
+                         {('UV1', 2), ('F1', 2), ('pdu1', 1), ('dist1', 1)})
+        self.assertEqual({(str(p['obj']), p['kind']) for p in r.context['power']},
+                         {('server1', 'common'), ('core1', 'undocumented'), ('core1', 'single')})
+        self.assertContains(r, '2 power supplies, but a common source')
+        self.assertContains(r, 'lonely-switch')
+        self.assertContains(self.client.get(url + '?export=csv'), 'server1;')
+        r = self.client.get(url, {'role': self.roles['core'].pk})
+        self.assertEqual({str(p['obj']) for p in r.context['power']}, {'core1'})
+
+    def test_device_tab_and_tree(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        r = self.client.get(f'{self.server.get_absolute_url()}dependencies/')
+        for text in ('Derived from the documentation', 'dist1', 'pdu1', 'UV1', 'but a common source'):
+            self.assertContains(r, text)
+        r = self.client.get(f'/plugins/dependencies/tree/dcim/device/{self.server.pk}/')
+        self.assertContains(r, 'uplink (cabling)')
+        self.assertContains(r, 'core1')
+
+    def test_hidden_objects_not_disclosed(self):
+        self.configure(stack_maintenance='stack')
+        user = User.objects.create(username='derived_limited')
+        self.client.force_login(user)
+        self.assertEqual(self.client.get('/plugins/dependencies/redundancy/').status_code, 403)
+        grant(user, Dependency, ['view'])
+        grant(user, Device, ['view'], {'name__in': ['server1', 'dist2']})
+        pages = [self.client.get('/plugins/dependencies/redundancy/'),
+                 self.client.get('/plugins/dependencies/redundancy/?export=csv'),
+                 self.client.get(f'{self.server.get_absolute_url()}dependencies/'),
+                 self.client.get(f'/plugins/dependencies/tree/dcim/device/{self.server.pk}/'),
+                 self.client.get('/plugins/dependencies/impact/', {'scenario': 'maintenance', 'device': self.dist2.pk})]
+        for r in pages:
+            self.assertEqual(r.status_code, 200)
+            for name in ('dist1', 'pdu1', 'UV1', 'core1', 'lonely-switch', 'STACK-D'):
+                self.assertNotContains(r, name)
+        self.assertContains(pages[0], 'server1')
+        self.assertContains(pages[0], '(hidden object)')
 
 
 class TranslationTests(TestCase):

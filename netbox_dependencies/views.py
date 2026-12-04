@@ -1,10 +1,12 @@
 import csv
 
 from django.apps import apps
+from django.contrib import messages
 from django.contrib.auth.mixins import PermissionRequiredMixin
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _l
 from django.views import View
@@ -19,8 +21,9 @@ from utilities.views import ViewTab, register_model_view
 from . import filtersets, forms, tables
 from .choices import DEPENDENCY_MODELS, ScenarioChoices
 from .engine import COLLAPSED, OUTAGE, build_tree, compute_impact, find_cycles, invert, level_text
-from .graph import SEED_MODELS, Registry, endpoints, load_impact_graph, load_tree_graph
-from .models import Application, BusinessProcess, Dependency, RedundancyGroup, RedundancyGroupMember
+from .graph import SEED_MODELS, Infrastructure, Registry, endpoints, load_impact_graph, load_tree_graph, stack_seeds
+from .models import (Application, BusinessProcess, Dependency, DependencySettings, RedundancyGroup,
+                     RedundancyGroupMember)
 
 PERM_VIEW = 'netbox_dependencies.view_dependency'
 
@@ -173,33 +176,64 @@ def csv_safe(value):
     return "'" + value if value[:1] in ('=', '+', '-', '@', '\t', '\r') else value
 
 
+class SettingsView(View):
+    """The settings change the result of every analysis - superusers only."""
+    template_name = 'netbox_dependencies/settings.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request):
+        settings = DependencySettings.load()
+        return render(request, self.template_name, {'form': forms.DependencySettingsForm(instance=settings)})
+
+    def post(self, request):
+        settings = DependencySettings.load()
+        settings.snapshot()
+        form = forms.DependencySettingsForm(request.POST, instance=settings)
+        if form.is_valid():
+            form.save()
+            messages.success(request, _('Settings saved.'))
+            return redirect('plugins:netbox_dependencies:settings')
+        return render(request, self.template_name, {'form': form})
+
+
 class ImpactView(PermissionRequiredMixin, View):
     permission_required = PERM_VIEW
     template_name = 'netbox_dependencies/impact.html'
 
     def get(self, request):
-        form = forms.ImpactForm(request.GET or None, user=request.user)
-        ctx = {'form': form}
+        settings = DependencySettings.load()
+        form = forms.ImpactForm(request.GET or None, user=request.user, settings=settings)
+        ctx = {'form': form, 'network_configured': settings.core_roles.exists()}
         if form.is_bound and form.is_valid():
             seeds_objs = [o for field in SEED_MODELS for o in form.cleaned_data[field]]
             if seeds_objs:
-                ctx.update(self.analyse(request, form.cleaned_data, seeds_objs))
+                ctx.update(self.analyse(request, form.cleaned_data, seeds_objs, settings))
                 if request.GET.get('export') == 'csv':
                     return self.csv(ctx)
             else:
                 ctx['no_seeds'] = True
         return render(request, self.template_name, ctx)
 
-    def analyse(self, request, data, seeds_objs):
+    def analyse(self, request, data, seeds_objs, settings):
         reg = Registry()
         seeds = [reg(o) for o in seeds_objs]
-        graph, broken, findings = load_impact_graph(reg, data.get('no_ha_tag'))
+        graph, broken, findings = load_impact_graph(reg, settings, data.get('no_ha_tag'))
+        stack = {}
+        if data['scenario'] == ScenarioChoices.MAINTENANCE:
+            stack = stack_seeds(reg, settings, [o for o in seeds_objs if isinstance(o, Device)])
         qdevice = data.get('qdevice_votes') or 0
         show = visible(request.user, reg.objs)
         # reasons and hints name the causing objects - mask the ones the user may not see
         hidden_name = _('(hidden object)')
         graph['names'] = {k: (name if k in show else hidden_name) for k, name in reg.names.items()}
-        state, reason, hints = compute_impact(seeds, scenario=data['scenario'], qdevice_votes=qdevice, **graph)
+        state, reason, hints = compute_impact(
+            seeds + list(stack), scenario=data['scenario'], qdevice_votes=qdevice,
+            seed_reasons={k: _('restarts together with stack %(name)s') % {'name': graph['names'][reg(vc)]}
+                          for k, vc in stack.items()}, **graph)
         proc, app = BusinessProcess._meta.label_lower, Application._meta.label_lower
 
         def rows(pred):
@@ -209,7 +243,7 @@ class ImpactView(PermissionRequiredMixin, View):
                      'type': reg.objs[k]._meta.verbose_name} for k in keys]
 
         # data quality
-        quality = [f for f in findings if reg(f[1]) in show]
+        quality = [f for f in findings if f[1] is None or reg(f[1]) in show]
         if broken:
             quality.append((_('%(n)s dependency(ies) without source/target.') % {'n': broken}, None))
         for comp in find_cycles(graph['edges']):
@@ -246,6 +280,66 @@ class ImpactView(PermissionRequiredMixin, View):
         return response
 
 
+class RedundancyView(PermissionRequiredMixin, View):
+    """Where is redundancy missing or only apparent? Derived from cabling, stacks and power."""
+    permission_required = PERM_VIEW
+    template_name = 'netbox_dependencies/redundancy.html'
+
+    def get(self, request):
+        settings = DependencySettings.load()
+        form = forms.RedundancyForm(request.GET or None, user=request.user)
+        data = form.cleaned_data if form.is_bound and form.is_valid() else {'role': [], 'site': []}
+        roles, sites = {r.pk for r in data['role']}, {s.pk for s in data['site']}
+
+        reg = Registry()
+        infra = Infrastructure(reg, settings)
+        points = infra.single_points()
+        power = infra.power_findings(points['power'])
+        gaps = infra.findings()
+        show = visible(request.user, reg.objs)
+
+        def selected(k):
+            d = reg.objs[k]
+            return (not roles or d.role_id in roles) and (not sites or d.site_id in sites)
+
+        labels = {'power': _('Power'), 'network': _('Network')}
+        causes = []
+        for kind, result in points.items():
+            for cause, devices in result.items():
+                devices = [d for d in devices if selected(d)]
+                shown = sorted((d for d in devices if d in show), key=lambda d: reg.names[d])
+                if shown:
+                    causes.append({
+                        'kind': labels[kind], 'obj': reg.objs[cause] if cause in show else None, 'count': len(devices),
+                        'devices': [reg.objs[d] for d in shown], 'hidden': len(devices) - len(shown),
+                        'impact_url': impact_url([reg.objs[cause]]) if cause in show else None})
+        causes.sort(key=lambda r: (-r['count'], str(r['obj'] or '')))
+        ctx = {
+            'form': form, 'network_configured': settings.core_roles.exists(), 'causes': causes,
+            'power': [{'obj': reg.objs[k], 'kind': kind, 'text': text,
+                       'sources': [reg.objs[s] for s in sources if s in show],
+                       'hidden': sum(1 for s in sources if s not in show)}
+                      for k, kind, text, sources in power if k in show and selected(k)],
+            'gaps': [g for g in gaps if g[1] is None or (reg(g[1]) in show and selected(reg(g[1])))],
+        }
+        return self.csv(ctx) if request.GET.get('export') == 'csv' else render(request, self.template_name, ctx)
+
+    def csv(self, ctx):
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="redundancy-check.csv"'
+        writer = csv.writer(response, delimiter=';')
+        hidden = _('(hidden object)')
+        writer.writerow([_('Area'), _('Object'), _('Finding'), _('Details')])
+        rows = [(r['kind'], r['obj'] or hidden, _('single point of failure'),
+                 ', '.join([str(d) for d in r['devices']] + [hidden] * bool(r['hidden']))) for r in ctx['causes']]
+        rows += [(_('Power'), r['obj'], r['text'],
+                  ', '.join([str(s) for s in r['sources']] + [hidden] * bool(r['hidden']))) for r in ctx['power']]
+        rows += [(_('Network'), obj or '', text, '') for text, obj in ctx['gaps']]
+        for row in rows:
+            writer.writerow([csv_safe(v) for v in row])
+        return response
+
+
 ALLOWED_TREE_MODELS = {f'{a}.{m}' for a, m in DEPENDENCY_MODELS}
 
 
@@ -265,7 +359,7 @@ class TreeView(PermissionRequiredMixin, View):
 
         reg = Registry()
         start = reg(obj)
-        up = load_tree_graph(reg)
+        up = load_tree_graph(reg, DependencySettings.load())
         down = invert(up)
         show = visible(request.user, reg.objs)
         depth = data.get('depth') or 4
@@ -343,6 +437,29 @@ def object_dependencies(obj, user):
     }
 
 
+def derived_dependencies(device, user):
+    """What the plugin derives for a device from cabling, stacks and power (nothing of it is stored)."""
+    settings = DependencySettings.load()
+    reg = Registry()
+    infra = Infrastructure(reg, settings)
+    k = reg(device)
+    points = infra.single_points()
+    findings = [text for dev, _kind, text, _sources in infra.power_findings(points['power']) if dev == k]
+    show = visible(user, reg.objs)
+
+    def split(keys):
+        keys = sorted(set(keys), key=lambda x: reg.names[x])
+        return {'objs': [reg.objs[x] for x in keys if x in show], 'hidden': sum(1 for x in keys if x not in show)}
+    return {
+        'network_configured': settings.core_roles.exists(),
+        'is_core': k in infra.core,
+        'uplinks': split(infra.uplinks().get(k, ())),
+        'power_sources': split(s for port in infra.device_power.get(k, ()) for s in port),
+        'power_findings': findings,
+        'single_points': split(c for result in points.values() for c, devices in result.items() if k in devices),
+    }
+
+
 def _register_tab(model):
     @register_model_view(model, 'dependencies', path='dependencies')
     class ObjectDependenciesView(generic.ObjectView):
@@ -352,7 +469,10 @@ def _register_tab(model):
         tab = ViewTab(label=_l('Dependencies'), permission=PERM_VIEW, weight=2500)
 
         def get_extra_context(self, request, instance):
-            return object_dependencies(instance, request.user)
+            ctx = object_dependencies(instance, request.user)
+            if isinstance(instance, Device):
+                ctx['derived'] = derived_dependencies(instance, request.user)
+            return ctx
     ObjectDependenciesView.__name__ = ObjectDependenciesView.__qualname__ = f'{model.__name__}DependenciesView'
 
 

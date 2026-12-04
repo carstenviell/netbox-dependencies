@@ -1,0 +1,7 @@
+{% load i18n %}
+{% if not network_configured %}
+  <div class="alert alert-info">
+    {% trans "No core roles are set: isolation is only detected between direct cable neighbours, not along the path to the core." %}
+    {% if request.user.is_superuser %}<a href="{% url 'plugins:netbox_dependencies:settings' %}">{% trans "Settings" %}</a>{% endif %}
+  </div>
+{% endif %}

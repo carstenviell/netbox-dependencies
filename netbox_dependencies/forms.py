@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
 
+from dcim.models import DeviceRole, Site, VirtualChassis
 from netbox.forms import NetBoxModelFilterSetForm, NetBoxModelForm, NetBoxModelImportForm
 from tenancy.models import Contact
 from utilities.forms.fields import (CommentField, CSVChoiceField, DynamicModelChoiceField,
@@ -11,7 +12,8 @@ from utilities.forms.rendering import FieldSet
 
 from .choices import CriticalityChoices, DEPENDENCY_MODELS_Q, DependencyTypeChoices, GROUP_MEMBER_MODELS_Q, ScenarioChoices
 from .graph import SEED_MODELS
-from .models import Application, BusinessProcess, Dependency, RedundancyGroup, RedundancyGroupMember
+from .models import (Application, BusinessProcess, Dependency, DependencySettings, RedundancyGroup,
+                     RedundancyGroupMember)
 
 
 class BusinessProcessForm(NetBoxModelForm):
@@ -80,6 +82,32 @@ class DependencyForm(GenericObjectFormMixin, NetBoxModelForm):
     class Meta:
         model = Dependency
         fields = ('type', 'criticality', 'comment', 'tags')
+
+
+class DependencySettingsForm(forms.ModelForm):
+    core_roles = DynamicModelMultipleChoiceField(
+        queryset=DeviceRole.objects.all(), required=False, label=_('Core roles'),
+        help_text=DependencySettings._meta.get_field('core_roles').help_text)
+    transit_roles = DynamicModelMultipleChoiceField(
+        queryset=DeviceRole.objects.all(), required=False, label=_('Forwarding roles'),
+        help_text=DependencySettings._meta.get_field('transit_roles').help_text)
+    stack_exceptions = DynamicModelMultipleChoiceField(
+        queryset=VirtualChassis.objects.all(), required=False, label=_('Stack maintenance exceptions'),
+        help_text=DependencySettings._meta.get_field('stack_exceptions').help_text)
+
+    NETWORK = ('core_roles', 'transit_roles', 'stack_maintenance', 'stack_exceptions')
+    ANALYSIS = ('report_partial', 'qdevice_votes', 'no_ha_tag')
+
+    class Meta:
+        model = DependencySettings
+        fields = ('core_roles', 'transit_roles', 'stack_maintenance', 'stack_exceptions', 'report_partial',
+                  'qdevice_votes', 'no_ha_tag')
+
+    def network_fields(self):
+        return [self[f] for f in self.NETWORK]
+
+    def analysis_fields(self):
+        return [self[f] for f in self.ANALYSIS]
 
 
 # -- import -------------------------------------------------------------------
@@ -158,11 +186,34 @@ class ImpactForm(forms.Form):
     no_ha_tag = forms.SlugField(required=False, label=_('Tag for VMs without HA'),
                                 help_text=_('Optional, plausibility check only'))
 
-    def __init__(self, *args, user=None, **kwargs):
+    def __init__(self, *args, user=None, settings=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.settings = settings
+        if settings is not None:
+            for field in ('qdevice_votes', 'no_ha_tag'):
+                self.fields[field].initial = getattr(settings, field)
         if user is not None:  # only objects the user may see can be selected
             for field in SEED_MODELS:
                 self.fields[field].queryset = self.fields[field].queryset.restrict(user, 'view')
+
+    def clean(self):
+        # links from other plugins only pass scenario and objects - the settings apply to everything they omit
+        data = super().clean()
+        if self.settings is not None:
+            for field in ('qdevice_votes', 'no_ha_tag'):
+                if field not in self.data:
+                    data[field] = getattr(self.settings, field)
+        return data
+
+
+class RedundancyForm(forms.Form):
+    role = DynamicModelMultipleChoiceField(queryset=DeviceRole.objects.all(), required=False, label=_('Device roles'))
+    site = DynamicModelMultipleChoiceField(queryset=Site.objects.all(), required=False, label=_('Sites'))
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():  # only objects the user may see can be selected
+            field.queryset = field.queryset.restrict(user, 'view')
 
 
 class TreeForm(forms.Form):

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: netbox-dependencies\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-22 16:59+0100\n"
+"POT-Creation-Date: 2026-12-04 15:34+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -43,6 +43,12 @@ msgstr "Ungeplanter Ausfall"
 msgid "Planned maintenance (HA VMs are migrated)"
 msgstr "Geplante Wartung (HA-VMs werden migriert)"
 
+msgid "One by one (the other members keep running)"
+msgstr "Einzeln (die übrigen Mitglieder laufen weiter)"
+
+msgid "Whole stack (all members restart together)"
+msgstr "Ganzer Stack (alle Mitglieder starten gemeinsam neu)"
+
 msgid "outage"
 msgstr "Ausfall"
 
@@ -59,12 +65,24 @@ msgstr "Unterverteilung %(name)s ausgefallen"
 msgid "no power supply left (all power ports)"
 msgstr "keine Stromversorgung mehr (alle Netzteile)"
 
+#, python-format
+msgid "%(dead)s of %(total)s power supplies without power"
+msgstr "%(dead)s von %(total)s Netzteilen ohne Strom"
+
+msgid "isolated: no cable path to the core left"
+msgstr "isoliert: kein Kabelweg zum Core mehr vorhanden"
+
+#, python-format
+msgid "uplink %(names)s failed, the core is still reachable"
+msgstr "Uplink %(names)s ausgefallen, Core weiterhin erreichbar"
+
 msgid "isolated: all cabled peers failed"
 msgstr "isoliert: alle verkabelten Gegenstellen ausgefallen"
 
 #, python-format
 msgid "quorum lost (%(available)s of %(votes)s votes, %(needed)s needed)"
-msgstr "Quorum verloren (%(available)s von %(votes)s Stimmen, nötig %(needed)s)"
+msgstr ""
+"Quorum verloren (%(available)s von %(votes)s Stimmen, nötig %(needed)s)"
 
 #, python-format
 msgid "cluster %(name)s failed"
@@ -87,12 +105,24 @@ msgid "requires %(name)s (%(level)s)"
 msgstr "benötigt %(name)s (%(level)s)"
 
 #, python-format
-msgid "Cluster %(cluster)s: outage of %(hosts)s – HA VMs that ran there are restarted (short interruption). Up to %(count)s HA VMs may be affected; which ones is not documented in NetBox."
-msgstr "Cluster %(cluster)s: Ausfall von %(hosts)s – HA-VMs, die dort liefen, werden neu gestartet (kurze Unterbrechung). Betroffen sein können bis zu %(count)s HA-VMs; welche genau, ist in NetBox nicht dokumentiert."
+msgid ""
+"Cluster %(cluster)s: outage of %(hosts)s – HA VMs that ran there are "
+"restarted (short interruption). Up to %(count)s HA VMs may be affected; "
+"which ones is not documented in NetBox."
+msgstr ""
+"Cluster %(cluster)s: Ausfall von %(hosts)s – HA-VMs, die dort liefen, werden "
+"neu gestartet (kurze Unterbrechung). Betroffen sein können bis zu %(count)s "
+"HA-VMs; welche genau, ist in NetBox nicht dokumentiert."
 
 #, python-format
-msgid "Cluster %(cluster)s: before maintenance of %(hosts)s, move HA VMs by live migration (%(count)s HA VMs in the cluster). Check the capacity of the remaining %(remaining)s host(s)."
-msgstr "Cluster %(cluster)s: Vor Wartung von %(hosts)s HA-VMs per Live-Migration verschieben (%(count)s HA-VMs im Cluster). Kapazität der verbleibenden %(remaining)s Host(s) prüfen."
+msgid ""
+"Cluster %(cluster)s: before maintenance of %(hosts)s, move HA VMs by live "
+"migration (%(count)s HA VMs in the cluster). Check the capacity of the "
+"remaining %(remaining)s host(s)."
+msgstr ""
+"Cluster %(cluster)s: Vor Wartung von %(hosts)s HA-VMs per Live-Migration "
+"verschieben (%(count)s HA-VMs im Cluster). Kapazität der verbleibenden "
+"%(remaining)s Host(s) prüfen."
 
 msgid "Group"
 msgstr "Gruppe"
@@ -126,6 +156,15 @@ msgstr "Ziel (wird benötigt)"
 
 msgid "Dependency"
 msgstr "Abhängigkeit"
+
+msgid "Core roles"
+msgstr "Core-Rollen"
+
+msgid "Forwarding roles"
+msgstr "Weiterleitende Rollen"
+
+msgid "Stack maintenance exceptions"
+msgstr "Ausnahmen Stack-Wartung"
 
 msgid "Criticality"
 msgstr "Kritikalität"
@@ -175,6 +214,12 @@ msgstr "Tag für VMs ohne HA"
 msgid "Optional, plausibility check only"
 msgstr "Optional, nur Plausibilitätsprüfung"
 
+msgid "Device roles"
+msgstr "Geräterollen"
+
+msgid "Sites"
+msgstr "Standorte"
+
 msgid "Maximum depth"
 msgstr "Maximale Tiefe"
 
@@ -182,8 +227,26 @@ msgid "Show direct cable connections"
 msgstr "Direkte Kabelverbindungen zeigen"
 
 #, python-format
+msgid "%(n)s power supplies, but a common source"
+msgstr "%(n)s Netzteile, aber eine gemeinsame Quelle"
+
+#, python-format
+msgid "%(n)s of %(total)s power supplies without a documented source"
+msgstr "%(n)s von %(total)s Netzteilen ohne dokumentierte Quelle"
+
+msgid "only one power supply"
+msgstr "nur ein Netzteil"
+
+msgid "No device has one of the configured core roles."
+msgstr "Kein Gerät hat eine der eingestellten Core-Rollen."
+
+msgid "Forwarding device without a documented cable path to the core."
+msgstr "Weiterleitendes Gerät ohne dokumentierten Kabelweg zum Core."
+
+#, python-format
 msgid "VM %(vm)s is tagged \"%(tag)s\" but has no host – binding unknown."
-msgstr "VM %(vm)s hat das Tag \"%(tag)s\", aber keinen Host – Bindung unbekannt."
+msgstr ""
+"VM %(vm)s hat das Tag \"%(tag)s\", aber keinen Host – Bindung unbekannt."
 
 #, python-format
 msgid "member (min. %(n)s active)"
@@ -203,6 +266,9 @@ msgstr "Unterverteilung"
 
 msgid "power"
 msgstr "Strom"
+
+msgid "uplink (cabling)"
+msgstr "Uplink (Verkabelung)"
 
 msgid "name"
 msgstr "Name"
@@ -300,6 +366,45 @@ msgstr "Abhängigkeiten"
 msgid "An object cannot depend on itself."
 msgstr "Ein Objekt kann nicht von sich selbst abhängen."
 
+msgid "core roles"
+msgstr "Core-Rollen"
+
+msgid "Devices with these roles are the reference point: a device without a cable path to one of them is isolated. Empty: network dependencies are not derived from the cabling."
+msgstr "Geräte mit diesen Rollen sind der Bezugspunkt: Ein Gerät ohne Kabelweg zu einem von ihnen ist isoliert. Leer: Netzwerk-Abhängigkeiten werden nicht aus der Verkabelung abgeleitet."
+
+msgid "forwarding roles"
+msgstr "weiterleitende Rollen"
+
+msgid "Devices that forward traffic towards the core, e.g. distribution and access switches, or firewalls with networks behind them. All other devices are end points and never count as a detour. Every role must be selected, child roles are not included."
+msgstr "Geräte, die Verkehr in Richtung Core weiterleiten, z. B. Distribution- und Access-Switches oder Firewalls mit Netzen dahinter. Alle anderen Geräte sind Endpunkte und zählen nie als Umweg. Jede Rolle muss einzeln gewählt werden, untergeordnete Rollen sind nicht enthalten."
+
+msgid "stack maintenance"
+msgstr "Stack-Wartung"
+
+msgid "What happens to the other members of a virtual chassis when one member is maintained"
+msgstr "Was mit den übrigen Mitgliedern eines Virtual Chassis geschieht, wenn ein Mitglied gewartet wird"
+
+msgid "stack maintenance exceptions"
+msgstr "Ausnahmen Stack-Wartung"
+
+msgid "The opposite applies to these virtual chassis"
+msgstr "Für diese Virtual Chassis gilt das Gegenteil"
+
+msgid "report partial failures"
+msgstr "Teilausfälle melden"
+
+msgid "A device that loses one of several uplinks or power supplies is reported as degraded"
+msgstr "Ein Gerät, das einen von mehreren Uplinks oder eines von mehreren Netzteilen verliert, wird als degradiert gemeldet"
+
+msgid "tag for VMs without HA"
+msgstr "Tag für VMs ohne HA"
+
+msgid "dependency settings"
+msgstr "Einstellungen Abhängigkeiten"
+
+msgid "Dependency settings"
+msgstr "Einstellungen Abhängigkeiten"
+
 msgid "Add"
 msgstr "Hinzufügen"
 
@@ -324,9 +429,22 @@ msgstr "Auswertung"
 msgid "Impact analysis"
 msgstr "Impact-Analyse"
 
+msgid "Redundancy check"
+msgstr "Redundanzprüfung"
+
+msgid "Administration"
+msgstr "Verwaltung"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
 #, python-format
-msgid "%(obj)s is used in %(n)s dependency(ies) and cannot be deleted. Remove the dependencies first."
-msgstr "%(obj)s wird in %(n)s Abhängigkeit(en) verwendet und kann nicht gelöscht werden. Bitte zuerst die Abhängigkeiten entfernen."
+msgid ""
+"%(obj)s is used in %(n)s dependency(ies) and cannot be deleted. Remove the "
+"dependencies first."
+msgstr ""
+"%(obj)s wird in %(n)s Abhängigkeit(en) verwendet und kann nicht gelöscht "
+"werden. Bitte zuerst die Abhängigkeiten entfernen."
 
 msgid "Members"
 msgstr "Mitglieder"
@@ -363,12 +481,36 @@ msgstr "Weitere betroffene Objekte"
 
 #, python-format
 msgid "%(n)s further affected object is not shown (no permission to view it)."
-msgid_plural "%(n)s further affected objects are not shown (no permission to view them)."
-msgstr[0] "%(n)s weiteres betroffenes Objekt wird nicht angezeigt (keine Berechtigung)."
-msgstr[1] "%(n)s weitere betroffene Objekte werden nicht angezeigt (keine Berechtigung)."
+msgid_plural ""
+"%(n)s further affected objects are not shown (no permission to view them)."
+msgstr[0] ""
+"%(n)s weiteres betroffenes Objekt wird nicht angezeigt (keine Berechtigung)."
+msgstr[1] ""
+"%(n)s weitere betroffene Objekte werden nicht angezeigt (keine Berechtigung)."
 
 msgid "Data quality"
 msgstr "Datenqualität"
+
+msgid "Derived from the documentation"
+msgstr "Aus der Dokumentation abgeleitet"
+
+msgid "Uplinks (cabling)"
+msgstr "Uplinks (Verkabelung)"
+
+msgid "No core roles set"
+msgstr "Keine Core-Rollen eingestellt"
+
+msgid "Core device"
+msgstr "Core-Gerät"
+
+msgid "Power sources"
+msgstr "Stromquellen"
+
+msgid "Single points of failure"
+msgstr "Einzelne Ausfallpunkte"
+
+msgid "Finding"
+msgstr "Befund"
 
 msgid "Level"
 msgstr "Stufe"
@@ -379,20 +521,38 @@ msgstr "Objekt"
 msgid "Reason"
 msgstr "Grund"
 
+msgid "No core roles are set: isolation is only detected between direct cable neighbours, not along the path to the core."
+msgstr "Es sind keine Core-Rollen eingestellt: Isolation wird nur zwischen direkten Kabelnachbarn erkannt, nicht entlang des Wegs zum Core."
+
+#, python-format
+msgid "(+%(n)s hidden object)"
+msgid_plural "(+%(n)s hidden objects)"
+msgstr[0] "(+%(n)s verborgenes Objekt)"
+msgstr[1] "(+%(n)s verborgene Objekte)"
+
 msgid "Required by"
 msgstr "Wird benötigt von"
 
 #, python-format
-msgid "%(n)s further dependency is not shown (no permission to view the object)."
-msgid_plural "%(n)s further dependencies are not shown (no permission to view the objects)."
-msgstr[0] "%(n)s weitere Abhängigkeit wird nicht angezeigt (keine Berechtigung für das Objekt)."
-msgstr[1] "%(n)s weitere Abhängigkeiten werden nicht angezeigt (keine Berechtigung für die Objekte)."
+msgid ""
+"%(n)s further dependency is not shown (no permission to view the object)."
+msgid_plural ""
+"%(n)s further dependencies are not shown (no permission to view the objects)."
+msgstr[0] ""
+"%(n)s weitere Abhängigkeit wird nicht angezeigt (keine Berechtigung für das "
+"Objekt)."
+msgstr[1] ""
+"%(n)s weitere Abhängigkeiten werden nicht angezeigt (keine Berechtigung für "
+"die Objekte)."
 
 msgid "Dependency tree"
 msgstr "Abhängigkeitsbaum"
 
 msgid "Add dependency"
 msgstr "Abhängigkeit hinzufügen"
+
+msgid "Details"
+msgstr "Details"
 
 #, python-format
 msgid "%(n)s object without further dependencies"
@@ -409,11 +569,38 @@ msgstr "Zyklus"
 msgid "see above"
 msgstr "siehe oben"
 
+msgid "Show"
+msgstr "Anzeigen"
+
+msgid "(if only this object fails, the devices have no power or no path to the core)"
+msgstr "(fällt nur dieses Objekt aus, haben die Geräte keinen Strom oder keinen Weg zum Core)"
+
+msgid "Area"
+msgstr "Bereich"
+
+msgid "(hidden object)"
+msgstr "(verborgenes Objekt)"
+
+msgid "None found."
+msgstr "Keine gefunden."
+
+msgid "Power supply of the devices"
+msgstr "Stromversorgung der Geräte"
+
+msgid "Device"
+msgstr "Gerät"
+
+msgid "Depends on"
+msgstr "Abhängig von"
+
 msgid "Add member"
 msgstr "Mitglied hinzufügen"
 
-msgid "Show"
-msgstr "Anzeigen"
+msgid "Network"
+msgstr "Netzwerk"
+
+msgid "Save"
+msgstr "Speichern"
 
 msgid "(what does the object depend on?)"
 msgstr "(wovon hängt das Objekt ab?)"
@@ -424,6 +611,13 @@ msgstr "(wer hängt vom Objekt ab?)"
 msgid "Directly cabled to"
 msgstr "Direkt verkabelt mit"
 
+msgid "Settings saved."
+msgstr "Einstellungen gespeichert."
+
+#, python-format
+msgid "restarts together with stack %(name)s"
+msgstr "startet gemeinsam mit Stack %(name)s neu"
+
 #, python-format
 msgid "%(n)s dependency(ies) without source/target."
 msgstr "%(n)s Abhängigkeit(en) ohne Quelle/Ziel."
@@ -433,16 +627,19 @@ msgid "Cycle in dependencies: %(path)s"
 msgstr "Zyklus in Abhängigkeiten: %(path)s"
 
 #, python-format
-msgid "Cluster %(cl)s has only %(n)s host(s) in NetBox and no QDevice – a host outage means quorum loss. Are hosts missing in NetBox?"
-msgstr "Cluster %(cl)s hat nur %(n)s Host(s) in NetBox und kein QDevice – ein Hostausfall bedeutet Quorumverlust. Fehlen Hosts in NetBox?"
+msgid ""
+"Cluster %(cl)s has only %(n)s host(s) in NetBox and no QDevice – a host "
+"outage means quorum loss. Are hosts missing in NetBox?"
+msgstr ""
+"Cluster %(cl)s hat nur %(n)s Host(s) in NetBox und kein QDevice – ein "
+"Hostausfall bedeutet Quorumverlust. Fehlen Hosts in NetBox?"
 
 #, python-format
 msgid "VM %(vm)s has neither cluster nor host."
 msgstr "VM %(vm)s ohne Cluster und Host."
 
-msgid "(hidden object)"
-msgstr "(verborgenes Objekt)"
+msgid "Power"
+msgstr "Strom"
 
-#: netbox_dependencies/templates/netbox_dependencies/inc/object_summary.html
-msgid "Details"
-msgstr "Details"
+msgid "single point of failure"
+msgstr "einzelner Ausfallpunkt"

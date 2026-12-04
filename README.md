@@ -35,18 +35,30 @@ objects with the level *outage* or *degraded* and the reason, notes on HA VMs (r
 quality findings; CSV export included. Propagation covers:
 
 - **Power:** power panel → power feed → power port; a PDU counts as a source.
-- **Cabling:** a device is isolated when all cabled peers have failed (also via one-sided circuits).
+- **Network:** a device fails when it has no cable path to a core device left. This is derived live from cabling
+  (including patch panels) and virtual chassis – no groups or dependencies needed for switches. Requires the core roles in
+  the [settings](#settings); without them, a device only counts as isolated when all its direct cable peers have failed.
+- **Partial failures:** losing one of several uplinks or power supplies is reported as *degraded*.
+- **Stack maintenance:** for planned maintenance, the members of a virtual chassis are treated one by one or as a whole.
 - **Cluster quorum:** majority of hosts, optionally with QDevice votes.
 - **VMs:** a VM with a host set is bound to it; a VM with only a cluster set is an HA VM.
 - **Redundancy groups:** level depends on the required minimum of active members.
 - **Dependency edges:** the criticality decides what is passed on.
+
+**Redundancy check** (*Dependencies → Redundancy check*, with CSV export) finds missing or only apparent redundancy:
+
+- single points of failure for power (panel, feed, UPS, PDU) and network (switch), with the devices behind them
+- devices with several power supplies that depend on a common source, with only one power supply, or with power supplies
+  without a documented source
+- forwarding devices without a documented cable path to the core
 
 **Dependency tree** (button on every supported object): what the object *requires* and what it is *required by*, over
 several levels, optionally with the direct cable connections.
 
 **Detail pages** of devices, VMs, clusters, circuits, power panels/feeds and services show a compact *Dependencies* card
 (number of dependencies, impact analysis) in the left column, and a *Dependencies* tab with the direct dependencies and
-buttons for tree, impact analysis and "add dependency".
+buttons for tree, impact analysis and "add dependency". For devices, the tab also shows what is derived from the
+documentation: uplinks, power sources and single points of failure.
 
 **Permissions are respected:** the analysis always runs on the complete infrastructure, but objects the user may not
 view are never shown – only their number.
@@ -58,23 +70,23 @@ view are never shown – only their number.
 ## Installation
 
 The plugin is not published on PyPI. Install it from the GitHub release archive – this works without `git`, also in the
-netbox-docker image. Replace `v2.1.0` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
+netbox-docker image. Replace `v2.2.0` with the [release](https://github.com/carstenviell/netbox-dependencies/releases)
 you want.
 
 **NetBox installed from source (systemd):**
 
 ```bash
-sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz
+sudo /opt/netbox/venv/bin/pip install https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
 
 # keep the plugin when NetBox is upgraded (upgrade.sh reinstalls local_requirements.txt)
-echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz" | \
+echo "https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz" | \
   sudo tee -a /opt/netbox/local_requirements.txt
 ```
 
 **netbox-docker:** add to `plugin_requirements.txt`
 
 ```text
-https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.1.0.tar.gz
+https://github.com/carstenviell/netbox-dependencies/archive/refs/tags/v2.2.0.tar.gz
 ```
 
 and to `Dockerfile-Plugins` (build `netbox`, `netbox-worker` and `netbox-housekeeping` from it via `docker-compose.override.yml`):
@@ -104,11 +116,24 @@ sudo systemctl restart netbox netbox-rq
 
 Docker: `docker compose build --no-cache && docker compose up -d` – migrations run automatically at start.
 
+### Settings
+
+*Dependencies → Settings* (superusers only; changes are recorded in the changelog):
+
+| Setting | Meaning | Default |
+|---|---|---|
+| Core roles | Device roles that are the reference point of the network | empty = network dependencies are not derived |
+| Forwarding roles | Device roles that forward traffic towards the core, e.g. distribution and access switches, or firewalls with networks behind them. All other devices are end points: a server with two network cards is no detour. | empty |
+| Stack maintenance | Members of a virtual chassis are maintained *one by one* or the *whole stack* restarts | one by one |
+| Stack maintenance exceptions | Virtual chassis to which the opposite applies | empty |
+| Report partial failures | Loss of one of several uplinks or power supplies counts as *degraded* | on |
+| QDevice votes, tag for VMs without HA | Defaults for the impact analysis | 0 / empty |
+
 ### Permissions
 
 | Task | Permission |
 |---|---|
-| Impact analysis, dependency tree, panel | `netbox_dependencies.view_dependency` |
+| Impact analysis, redundancy check, dependency tree, panel | `netbox_dependencies.view_dependency` |
 | View / maintain the model | `view` / `add` / `change` / `delete` on business process, application, redundancy group (member), dependency |
 
 Results only contain objects the user may view (object permissions apply).
@@ -117,6 +142,10 @@ Results only contain objects the user may view (object permissions apply).
 
 Install the new release archive (also update `local_requirements.txt` / `plugin_requirements.txt`), then `migrate`
 and restart (Docker: rebuild).
+
+**To 2.2:** set the core and forwarding roles under *Dependencies → Settings* and compare the impact analysis with your
+expectations. Redundancy groups and dependencies that only describe the switch network are then redundant and can be
+deleted. The plugin never deletes them itself; they keep working.
 
 ### Migration from 1.x (custom objects + custom scripts)
 
@@ -147,22 +176,26 @@ NetBox (*Profile → Preferences → Language*); languages without a translation
 
 1. **VM binding:** a VM with a host set is bound to that host (no HA or pinned). A VM with only a cluster set is an
    HA VM. The impact analysis relies on this.
-2. **Redundancy** is modelled with redundancy groups only – never guessed from the cabling.
+2. **Redundancy groups** are only for redundancy that is not in the cabling, e.g. two domain controllers or a firewall HA
+   pair. Switch networks are derived from cabling and virtual chassis.
 3. **No duplicate edges:** VM → cluster, host → cluster, cabling and power are read from the NetBox core objects; do not
    add dependencies for them.
 
 ```
 Business process "Billing"
   └─ requires [hard] → Application "ERP"
-        ├─ runs on [hard] → VM "erp01" ─→ cluster ─→ hosts ─→ power
-        ├─ authenticates via [hard] → Application "Active Directory"
-        │     └─ runs on [hard] → Redundancy group "DCs" (min. 1 of 2)
-        └─ requires [hard] → Redundancy group "Access switches" (min. 1 of 2)
-              └─ requires [hard] → Redundancy group "Core switches" (min. 1 of 2)
+        ├─ runs on [hard] → VM "erp01" ─→ cluster ─→ hosts ─→ network and power (derived)
+        └─ authenticates via [hard] → Application "Active Directory"
+              └─ runs on [hard] → Redundancy group "DCs" (min. 1 of 2)
 ```
 
 ## Limits
 
+- **Physical path only:** VLANs, spanning tree, routing and bandwidth are not checked, wireless links do not count.
+  Management-only interfaces are no data path.
+- **Circuits with both ends documented** count as a direct connection of the two devices; an outage of the circuit itself
+  does not interrupt this path.
+- **Power:** a device counts as supplied while one power supply has power. Devices that need several are not modelled.
 - **Conservative:** if a cluster loses quorum, all its VMs count as failed.
 - **No capacity check:** whether the remaining hosts have enough resources is not checked.
 - **Ceph** is not modelled separately; model a storage network with redundancy groups and dependencies.

@@ -25,6 +25,11 @@ menu = PluginMenu(
         (_('Analysis'), (
             PluginMenuItem(link='plugins:netbox_dependencies:impact', link_text=_('Impact analysis'),
                            permissions=['netbox_dependencies.view_dependency']),
+            PluginMenuItem(link='plugins:netbox_dependencies:redundancy', link_text=_('Redundancy check'),
+                           permissions=['netbox_dependencies.view_dependency']),
+        )),
+        (_('Administration'), (
+            PluginMenuItem(link='plugins:netbox_dependencies:settings', link_text=_('Settings'), staff_only=True),
         )),
     ),
 )

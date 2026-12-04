@@ -1,0 +1,14 @@
+{% load i18n helpers %}
+<div class="card">
+  <h2 class="card-header">{% trans "Derived from the documentation" %}</h2>
+  <table class="table table-hover attr-table mb-0">
+    <tr><th scope="row">{% trans "Uplinks (cabling)" %}</th><td>
+      {% if not derived.network_configured %}<span class="text-muted">{% trans "No core roles set" %}</span>
+      {% elif derived.is_core %}{% trans "Core device" %}
+      {% else %}{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.uplinks.objs hidden=derived.uplinks.hidden %}{% endif %}
+    </td></tr>
+    <tr><th scope="row">{% trans "Power sources" %}</th><td>{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.power_sources.objs hidden=derived.power_sources.hidden %}</td></tr>
+    <tr><th scope="row">{% trans "Single points of failure" %}</th><td>{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.single_points.objs hidden=derived.single_points.hidden %}</td></tr>
+    {% for text in derived.power_findings %}<tr><th scope="row">{% trans "Finding" %}</th><td><i class="mdi mdi-alert text-warning"></i> {{ text }}</td></tr>{% endfor %}
+  </table>
+</div>

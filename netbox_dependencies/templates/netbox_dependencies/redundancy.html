@@ -1,0 +1,60 @@
+{% extends 'generic/_base.html' %}
+{% load i18n form_helpers helpers %}
+
+{% block title %}{% trans "Redundancy check" %}{% endblock %}
+
+{% block content %}
+  <form method="get" class="card mb-3">
+    <div class="card-body row g-3">
+      <div class="col-md-6">{% render_field form.role %}</div>
+      <div class="col-md-6">{% render_field form.site %}</div>
+    </div>
+    <div class="card-footer text-end">
+      <a href="?{% if request.GET %}{{ request.GET.urlencode }}&{% endif %}export=csv" class="btn btn-outline-secondary"><i class="mdi mdi-download"></i> CSV</a>
+      <button type="submit" class="btn btn-primary">{% trans "Show" %}</button>
+    </div>
+  </form>
+
+  {% include 'netbox_dependencies/inc/network_hint.html' %}
+
+  <div class="card mb-3">
+    <h2 class="card-header">{% trans "Single points of failure" %} <small class="text-muted">{% trans "(if only this object fails, the devices have no power or no path to the core)" %}</small></h2>
+    {% if causes %}
+      <div class="table-responsive"><table class="table table-hover mb-0">
+        <thead><tr><th>{% trans "Object" %}</th><th>{% trans "Area" %}</th><th>{% trans "Devices" %}</th><th></th><th></th></tr></thead>
+        {% for r in causes %}
+          <tr>
+            <td>{% if r.obj %}{{ r.obj|linkify }}{% else %}<span class="text-muted fst-italic">{% trans "(hidden object)" %}</span>{% endif %}</td>
+            <td>{{ r.kind }}</td>
+            <td>{{ r.count }}</td>
+            <td class="small">{% include 'netbox_dependencies/inc/obj_list.html' with objs=r.devices hidden=r.hidden %}</td>
+            <td class="text-end">{% if r.impact_url %}<a href="{{ r.impact_url }}" class="btn btn-sm btn-outline-danger" title="{% trans 'Impact analysis' %}"><i class="mdi mdi-flash-alert"></i></a>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </table></div>
+    {% else %}<div class="card-body text-muted">{% trans "None found." %}</div>{% endif %}
+  </div>
+
+  <div class="card mb-3">
+    <h2 class="card-header">{% trans "Power supply of the devices" %}</h2>
+    {% if power %}
+      <div class="table-responsive"><table class="table table-hover mb-0">
+        <thead><tr><th>{% trans "Device" %}</th><th>{% trans "Finding" %}</th><th>{% trans "Depends on" %}</th></tr></thead>
+        {% for r in power %}
+          <tr>
+            <td>{{ r.obj|linkify }}</td>
+            <td><span class="badge text-bg-{% if r.kind == 'common' %}danger{% elif r.kind == 'undocumented' %}secondary{% else %}warning{% endif %}">{{ r.text }}</span></td>
+            <td class="small">{% include 'netbox_dependencies/inc/obj_list.html' with objs=r.sources hidden=r.hidden %}</td>
+          </tr>
+        {% endfor %}
+      </table></div>
+    {% else %}<div class="card-body text-muted">{% trans "None found." %}</div>{% endif %}
+  </div>
+
+  {% if gaps %}
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Data quality" %}</h2>
+      <ul class="list-group list-group-flush">{% for text, obj in gaps %}<li class="list-group-item">{% if obj %}{{ obj|linkify }}: {% endif %}{{ text }}</li>{% endfor %}</ul>
+    </div>
+  {% endif %}
+{% endblock %}

@@ -42,6 +42,16 @@ class ScenarioChoices(ChoiceSet):
     )
 
 
+class StackMaintenanceChoices(ChoiceSet):
+    MEMBER = 'member'
+    STACK = 'stack'
+
+    CHOICES = (
+        (MEMBER, _('One by one (the other members keep running)')),
+        (STACK, _('Whole stack (all members restart together)')),
+    )
+
+
 def _q(models):
     q = Q()
     for app_label, model in models:
