@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy as _l
+from django.utils.translation import gettext_lazy
 from django.views import View
 
 from dcim.models import Device, Interface
@@ -34,39 +34,39 @@ PERM_VIEW = 'netbox_dependencies.view_dependency'
 
 class BusinessProcessPanel(ObjectAttributesPanel):
     name = attrs.TextAttr('name')
-    owner = attrs.RelatedObjectAttr('owner', linkify=True, label=_l('Process owner'))
+    owner = attrs.RelatedObjectAttr('owner', linkify=True, label=gettext_lazy('Process owner'))
     criticality = attrs.ChoiceAttr('criticality')
-    rto_hours = attrs.NumericAttr('rto_hours', label=_l('RTO (hours)'))
-    rpo_hours = attrs.NumericAttr('rpo_hours', label=_l('RPO (hours)'))
-    mtpd_hours = attrs.NumericAttr('mtpd_hours', label=_l('MTPD (hours)'))
-    nis2_relevant = attrs.BooleanAttr('nis2_relevant', label=_l('NIS2 relevant'))
-    bia_reference = attrs.TextAttr('bia_reference', label=_l('BIA reference'))
+    rto_hours = attrs.NumericAttr('rto_hours', label=gettext_lazy('RTO (hours)'))
+    rpo_hours = attrs.NumericAttr('rpo_hours', label=gettext_lazy('RPO (hours)'))
+    mtpd_hours = attrs.NumericAttr('mtpd_hours', label=gettext_lazy('MTPD (hours)'))
+    nis2_relevant = attrs.BooleanAttr('nis2_relevant', label=gettext_lazy('NIS2 relevant'))
+    bia_reference = attrs.TextAttr('bia_reference', label=gettext_lazy('BIA reference'))
     description = attrs.TextAttr('description')
 
 
 class ApplicationPanel(ObjectAttributesPanel):
     name = attrs.TextAttr('name')
     vendor = attrs.TextAttr('vendor')
-    owner = attrs.RelatedObjectAttr('owner', linkify=True, label=_l('Application owner'))
+    owner = attrs.RelatedObjectAttr('owner', linkify=True, label=gettext_lazy('Application owner'))
     criticality = attrs.ChoiceAttr('criticality')
     description = attrs.TextAttr('description')
 
 
 class RedundancyGroupPanel(ObjectAttributesPanel):
     name = attrs.TextAttr('name')
-    min_active = attrs.NumericAttr('min_active', label=_l('Minimum active'))
+    min_active = attrs.NumericAttr('min_active', label=gettext_lazy('Minimum active'))
     description = attrs.TextAttr('description')
 
 
 class RedundancyGroupMemberPanel(ObjectAttributesPanel):
     group = attrs.RelatedObjectAttr('group', linkify=True)
-    member = attrs.GenericForeignKeyAttr('member', linkify=True, label=_l('Member'))
+    member = attrs.GenericForeignKeyAttr('member', linkify=True, label=gettext_lazy('Member'))
 
 
 class DependencyPanel(ObjectAttributesPanel):
-    source = attrs.GenericForeignKeyAttr('source', linkify=True, label=_l('Source (depends on the target)'))
+    source = attrs.GenericForeignKeyAttr('source', linkify=True, label=gettext_lazy('Source (depends on the target)'))
     type = attrs.ChoiceAttr('type')
-    target = attrs.GenericForeignKeyAttr('target', linkify=True, label=_l('Target (is required)'))
+    target = attrs.GenericForeignKeyAttr('target', linkify=True, label=gettext_lazy('Target (is required)'))
     criticality = attrs.ChoiceAttr('criticality')
     comment = attrs.TextAttr('comment')
 
@@ -120,8 +120,8 @@ def _deps_panel(title, field):
         f'{field}_type': lambda ctx: ctx['object']._meta.label_lower, f'{field}_id': lambda ctx: ctx['object'].pk})
 
 
-_REQUIRES = _deps_panel(_l('Requires'), 'source')
-_REQUIRED_BY = _deps_panel(_l('Required by'), 'target')
+_REQUIRES = _deps_panel(gettext_lazy('Requires'), 'source')
+_REQUIRED_BY = _deps_panel(gettext_lazy('Required by'), 'target')
 
 _crud(BusinessProcess, filterset=filtersets.BusinessProcessFilterSet, filterset_form=forms.BusinessProcessFilterForm,
       table=tables.BusinessProcessTable, form=forms.BusinessProcessForm, panel=BusinessProcessPanel,
@@ -134,7 +134,7 @@ _crud(Application, filterset=filtersets.ApplicationFilterSet, filterset_form=for
 _crud(RedundancyGroup, filterset=filtersets.RedundancyGroupFilterSet, filterset_form=forms.RedundancyGroupFilterForm,
       table=tables.RedundancyGroupTable, form=forms.RedundancyGroupForm, panel=RedundancyGroupPanel,
       import_form=forms.RedundancyGroupImportForm,
-      bottom=[ObjectsTablePanel('netbox_dependencies.redundancygroupmember', title=_l('Members'),
+      bottom=[ObjectsTablePanel('netbox_dependencies.redundancygroupmember', title=gettext_lazy('Members'),
                                 filters={'group_id': lambda ctx: ctx['object'].pk}), _REQUIRES, _REQUIRED_BY],
       template_name='netbox_dependencies/redundancygroup.html')
 _crud(RedundancyGroupMember, filterset=filtersets.RedundancyGroupMemberFilterSet,
@@ -467,7 +467,7 @@ def _register_tab(model):
         queryset = model.objects.all()
         additional_permissions = [PERM_VIEW]
         template_name = 'netbox_dependencies/object_dependencies.html'
-        tab = ViewTab(label=_l('Dependencies'), permission=PERM_VIEW, weight=2500)
+        tab = ViewTab(label=gettext_lazy('Dependencies'), permission=PERM_VIEW, weight=2500)
 
         def get_extra_context(self, request, instance):
             ctx = object_dependencies(instance, request.user)

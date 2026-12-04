@@ -5,6 +5,10 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<version>`.
 
+## [Unveröffentlicht]
+### Behoben
+- Deutsche Übersetzung: Das Feld *Mindestens aktiv* auf der Seite einer Redundanzgruppe erschien auf Englisch.
+
 ## [2.5.0] – 2026-12-04
 ### Neu
 - Einstellung **Tag für Netzgrenzen**: Interfaces mit dem ausgewählten Tag trennen zwei Core- oder weiterleitende Geräte, z. B. der DMZ-Port eines VPN-Routers, dessen Firewall den Verkehr zum Core sperrt. Bisher galt der Router immer als Ersatzweg, ein Ausfall des echten Wegs zur DMZ wurde deshalb nicht gemeldet. Ohne ausgewählten Tag ändert sich nichts. `migrate` ist nötig.

@@ -5,6 +5,10 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 Up to 1.x: schema versions per custom object type according to PEP 440, Git tag `schema-<version>`.
 
+## [Unreleased]
+### Fixed
+- German translation: the field *Minimum active* on the redundancy group page appeared in English.
+
 ## [2.5.0] – 2026-12-04
 ### Added
 - Setting **Tag for network boundaries**: interfaces with the selected tag separate two core or forwarding devices, e.g. the DMZ port of a VPN router whose firewall blocks traffic to the core. Previously the router always counted as an alternative path, so an outage of the real path to the DMZ was not reported. Without a selected tag nothing changes. Requires `migrate`.
