@@ -9,6 +9,9 @@ Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<v
 ### Geändert
 - Detailseiten: Der Bereich *Abhängigkeiten* steht nicht mehr unter der Rack-Ansicht, sondern als kompakte Karte in der linken Spalte (Anzahl, Impact-Analyse, Link zu den Details). Die vollständigen Listen stehen im neuen Tab *Abhängigkeiten* (Recht `view_dependency`).
 
+### Behoben
+- Die Detailseiten von *Abhängigkeiten* und *Mitgliedern von Redundanzgruppen* brachen mit `TemplateDoesNotExist` ab, dadurch erschien nach *Erstellen* eine Fehlerseite (das Objekt selbst war gespeichert). Regressionstests rufen jetzt die Seiten aller Modelle auf und legen Abhängigkeiten über das Formular an.
+
 ## [2.0.1] – 2026-11-22
 ### Sicherheit
 - Impact-Analyse: Begründungen und Migrationshinweise (Seite und CSV-Export) nannten die auslösenden Objekte, auch wenn der Benutzer sie nicht sehen darf (z. B. eine Redundanzgruppe hinter einer sichtbaren Applikation). Namen verborgener Objekte erscheinen jetzt als „(verborgenes Objekt)“. Gefunden im zweiten Security-Review; Regressionstest `test_reasons_mask_hidden_objects`.

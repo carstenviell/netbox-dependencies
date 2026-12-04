@@ -211,6 +211,29 @@ class ModelTests(TestCase):
         self.assertEqual(r['Content-Type'], 'text/csv; charset=utf-8')
         self.assertEqual(self.client.get('/plugins/dependencies/tree/auth/user/1/').status_code, 404)
 
+    def test_object_pages_render_for_every_model(self):
+        self.client.force_login(User.objects.create(username='admin_pages', is_superuser=True))
+        for model in (BusinessProcess, Application, RedundancyGroup, RedundancyGroupMember, Dependency):
+            url = model.objects.first().get_absolute_url()
+            for page in ('', 'edit/', 'delete/', 'changelog/', 'journal/'):
+                with self.subTest(model=model.__name__, page=page):
+                    self.assertEqual(self.client.get(url + page).status_code, 200)
+
+    def test_create_dependency_in_ui(self):
+        self.client.force_login(User.objects.create(username='admin_create', is_superuser=True))
+        ct = ContentType.objects.get_for_model(Device).pk
+        add = '/plugins/dependencies/dependencies/add/'
+        data = {'source_content_type': ct, 'source_object_id': self.sw1.pk, 'target_content_type': ct,
+                'target_object_id': self.sw2.pk, 'type': 'requires', 'criticality': 'hard'}
+        for button, type_ in (('_create', 'requires'), ('_addanother', 'runs_on')):
+            with self.subTest(button=button):
+                r = self.client.post(add, {**data, 'type': type_, button: '1'}, follow=True)
+                self.assertEqual(r.status_code, 200)
+                dep = Dependency.objects.get(source_id=self.sw1.pk, target_id=self.sw2.pk, type=type_)
+                page = self.client.get(dep.get_absolute_url())
+                self.assertContains(page, 'sw1')
+                self.assertContains(page, 'sw2')
+
     def test_hidden_objects_not_disclosed(self):
         user = User.objects.create(username='limited')
         grant(user, Dependency, ['view'])

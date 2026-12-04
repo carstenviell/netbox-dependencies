@@ -69,7 +69,7 @@ class DependencyPanel(ObjectAttributesPanel):
 
 
 def _crud(model, *, filterset, filterset_form, table, form, panel, import_form=None, bottom=None,
-          template_name=None):
+          template_name='generic/object.html'):
     """Register list/detail/add/edit/delete/bulk views for a model (NetBox 4.7 pattern)."""
     name = model.__name__
 
@@ -85,8 +85,7 @@ def _crud(model, *, filterset, filterset_form, table, form, panel, import_form=N
                                      right_panels=[CommentsPanel(), CustomFieldsPanel()] if hasattr(model, 'comments')
                                      else [CustomFieldsPanel()],
                                      bottom_panels=bottom or [])
-    if template_name:
-        DetailView.template_name = template_name
+    DetailView.template_name = template_name  # without it NetBox expects a template <app>/<model>.html
 
     @register_model_view(model, 'add', detail=False)
     @register_model_view(model, 'edit')
