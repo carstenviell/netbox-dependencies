@@ -69,12 +69,16 @@ msgstr "keine Stromversorgung mehr (alle Netzteile)"
 msgid "%(dead)s of %(total)s power supplies without power"
 msgstr "%(dead)s von %(total)s Netzteilen ohne Strom"
 
-msgid "isolated: no cable path to the core left"
-msgstr "isoliert: kein Kabelweg zum Core mehr vorhanden"
+msgid "isolated: no path to the core left"
+msgstr "isoliert: kein Weg zum Core mehr vorhanden"
 
 #, python-format
 msgid "uplink %(names)s failed, the core is still reachable"
 msgstr "Uplink %(names)s ausgefallen, Core weiterhin erreichbar"
+
+#, python-format
+msgid "tunnel to %(names)s without a circuit, the core is still reachable"
+msgstr "Tunnel zu %(names)s ohne Leitung, Core weiterhin erreichbar"
 
 msgid "isolated: all cabled peers failed"
 msgstr "isoliert: alle verkabelten Gegenstellen ausgefallen"
@@ -240,8 +244,8 @@ msgstr "nur ein Netzteil"
 msgid "No device has one of the configured core roles."
 msgstr "Kein Gerät hat eine der eingestellten Core-Rollen."
 
-msgid "Forwarding device without a documented cable path to the core."
-msgstr "Weiterleitendes Gerät ohne dokumentierten Kabelweg zum Core."
+msgid "Forwarding device without a documented path to the core."
+msgstr "Weiterleitendes Gerät ohne dokumentierten Weg zum Core."
 
 #, python-format
 msgid "VM %(vm)s is tagged \"%(tag)s\" but has no host – binding unknown."
@@ -266,6 +270,9 @@ msgstr "Unterverteilung"
 
 msgid "power"
 msgstr "Strom"
+
+msgid "uplink (tunnel)"
+msgstr "Uplink (Tunnel)"
 
 msgid "uplink (cabling)"
 msgstr "Uplink (Verkabelung)"
@@ -369,8 +376,8 @@ msgstr "Ein Objekt kann nicht von sich selbst abhängen."
 msgid "core roles"
 msgstr "Core-Rollen"
 
-msgid "Devices with these roles are the reference point: a device without a cable path to one of them is isolated. Empty: network dependencies are not derived from the cabling."
-msgstr "Geräte mit diesen Rollen sind der Bezugspunkt: Ein Gerät ohne Kabelweg zu einem von ihnen ist isoliert. Leer: Netzwerk-Abhängigkeiten werden nicht aus der Verkabelung abgeleitet."
+msgid "Devices with these roles are the reference point: a device without a path to one of them is isolated. Empty: network dependencies are not derived from cabling and tunnels."
+msgstr "Geräte mit diesen Rollen sind der Bezugspunkt: Ein Gerät ohne Weg zu einem von ihnen ist isoliert. Leer: Netzwerk-Abhängigkeiten werden nicht aus Verkabelung und Tunneln abgeleitet."
 
 msgid "forwarding roles"
 msgstr "weiterleitende Rollen"
@@ -494,8 +501,8 @@ msgstr "Datenqualität"
 msgid "Derived from the documentation"
 msgstr "Aus der Dokumentation abgeleitet"
 
-msgid "Uplinks (cabling)"
-msgstr "Uplinks (Verkabelung)"
+msgid "Uplinks"
+msgstr "Uplinks"
 
 msgid "No core roles set"
 msgstr "Keine Core-Rollen eingestellt"

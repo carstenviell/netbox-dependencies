@@ -2,7 +2,7 @@
 <div class="card">
   <h2 class="card-header">{% trans "Derived from the documentation" %}</h2>
   <table class="table table-hover attr-table mb-0">
-    <tr><th scope="row">{% trans "Uplinks (cabling)" %}</th><td>
+    <tr><th scope="row">{% trans "Uplinks" %}</th><td>
       {% if not derived.network_configured %}<span class="text-muted">{% trans "No core roles set" %}</span>
       {% elif derived.is_core %}{% trans "Core device" %}
       {% else %}{% include 'netbox_dependencies/inc/obj_list.html' with objs=derived.uplinks.objs hidden=derived.uplinks.hidden %}{% endif %}

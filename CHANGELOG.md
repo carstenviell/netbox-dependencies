@@ -5,6 +5,15 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 Up to 1.x: schema versions per custom object type according to PEP 440, Git tag `schema-<version>`.
 
+## [2.4.0] – 2026-12-04
+### Added
+- **VPN tunnels** count as network links: an active tunnel documented between two device interfaces connects them like a cable (hub and spoke: only hub ↔ spoke). If a VPN router fails or is maintained, the branch behind it is reported. Impact analysis, redundancy check, dependency tree and *Dependencies* tab take this into account.
+- A tunnel is down when all circuits documented at one end have failed. The redundancy check lists such a circuit as a single point of failure.
+- A tunnel between two networks that each have their own core device is not followed.
+
+### Fixed
+- Circuits whose other side is documented as a provider network or site are now recognised as the peer of the cabled device. Previously only circuits without a documented other side were.
+
 ## [2.3.0] – 2026-12-04
 ### Added
 - Setting **Access ports between switches**: cables between two core or forwarding devices whose ports are in 802.1Q mode *Access* can be treated as a network boundary (both ends, at least one end, or always follow). For LAG members, the mode of the LAG counts.

@@ -5,6 +5,15 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<version>`.
 
+## [2.4.0] – 2026-12-04
+### Neu
+- **VPN-Tunnel** zählen als Netzverbindung: Ein aktiver Tunnel, der zwischen zwei Geräte-Interfaces dokumentiert ist, verbindet diese wie ein Kabel (Hub und Spoke: nur Hub ↔ Spoke). Fällt ein VPN-Router aus oder wird er gewartet, wird die Außenstelle dahinter gemeldet. Impact-Analyse, Redundanzprüfung, Abhängigkeitsbaum und Tab *Abhängigkeiten* berücksichtigen das.
+- Ein Tunnel fällt aus, wenn alle an einem Ende dokumentierten Leitungen ausgefallen sind. Die Redundanzprüfung führt eine solche Leitung als einzelnen Ausfallpunkt auf.
+- Ein Tunnel zwischen zwei Netzen mit jeweils eigenem Core-Gerät wird nicht verfolgt.
+
+### Behoben
+- Leitungen, deren andere Seite als Provider-Netzwerk oder Standort dokumentiert ist, werden jetzt als Gegenstelle des verkabelten Geräts erkannt. Bisher galt das nur für Leitungen ohne dokumentierte andere Seite.
+
 ## [2.3.0] – 2026-12-04
 ### Neu
 - Einstellung **Access-Ports zwischen Switches**: Kabel zwischen zwei Core- oder weiterleitenden Geräten, deren Ports im 802.1Q-Modus *Untagged* (Access) stehen, können als Netzgrenze gelten (beide Enden, mindestens ein Ende oder immer verfolgen). Bei LAG-Mitgliedern zählt der Modus des LAG.

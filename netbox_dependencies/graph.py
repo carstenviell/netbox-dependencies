@@ -3,6 +3,7 @@ Load the dependency graph from NetBox (core objects + plugin models) into the pl
 structures of engine.py. Ported from the former custom scripts; read-only.
 """
 from collections import defaultdict
+from itertools import chain, combinations
 
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Count
@@ -13,6 +14,8 @@ from dcim.choices import InterfaceModeChoices
 from dcim.models import Device, Interface, PowerFeed, PowerOutlet, PowerPanel, PowerPort
 from dcim.utils import decompile_path_node
 from virtualization.models import Cluster, VirtualMachine
+from vpn.choices import TunnelStatusChoices, TunnelTerminationRoleChoices
+from vpn.models import TunnelTermination
 
 from .choices import AccessLinkChoices, DependencyTypeChoices
 from .engine import network_depths, network_single_points, power_single_points, uplinks
@@ -25,15 +28,15 @@ def key(obj):
 
 def endpoints(itf):
     """
-    Peers of a cabled interface. If a circuit is terminated on one side only (typical for an internet
-    uplink without documented provider side), NetBox considers the cable path incomplete and
-    connected_endpoints is empty. Then the circuit termination at the end of the path counts
-    (also across patch panels).
+    Peers of a cabled interface. If the path ends in a circuit (typical for an internet uplink: no provider side
+    documented, or only a provider network or site), there is no device at the far end. Then the last circuit
+    termination of the path counts (also across patch panels).
     """
     eps = itf.connected_endpoints or []
     path = getattr(itf, '_path', None)
-    if not eps and path is not None and path.path_objects:
-        eps = [o for o in path.path_objects[-1] if getattr(o, 'circuit', None) is not None]
+    if path is not None and not any(getattr(o, 'device', None) for o in eps):
+        steps = ([o for o in step if getattr(o, 'circuit', None) is not None] for step in reversed(path.path_objects))
+        eps = next((step for step in steps if step), eps)
     return eps
 
 
@@ -57,16 +60,17 @@ def _path_ends(model, *fields):
     """
     (device_id, values of fields, [(model label, pk)] at the far end) for every cabled component of the model.
     Reads the stored cable paths in one query instead of connected_endpoints per component. Same rule as
-    endpoints(): on an incomplete path only circuit terminations count.
+    endpoints(): if the path does not end at a component, its last circuit termination counts.
     """
     labels = {ct.pk: f'{ct.app_label}.{ct.model}' for ct in ContentType.objects.filter(app_label__in=('dcim', 'circuits'))}
     rows = model.objects.filter(cable__isnull=False, _path__isnull=False).values_list(
         'device_id', '_path__path', '_path__is_complete', *fields)
     for device_id, path, complete, *values in rows.order_by('device_id', 'pk'):
-        ends = [decompile_path_node(node) for node in (path[-1] if path else [])]
-        ends = [(labels.get(ct), pk) for ct, pk in ends]
-        if not complete:
-            ends = [e for e in ends if e[0] == 'circuits.circuittermination']
+        steps = ([(labels.get(ct), pk) for ct, pk in map(decompile_path_node, step)] for step in reversed(path))
+        ends = next(steps, [])
+        if not complete or any(label == 'circuits.providernetwork' for label, _pk in ends):
+            circuits = ([e for e in step if e[0] == 'circuits.circuittermination'] for step in chain([ends], steps))
+            ends = next((step for step in circuits if step), [])
         yield device_id, values, ends
 
 
@@ -74,7 +78,8 @@ class Infrastructure:
     """
     Cabling, stacks and power as documented in NetBox, as plain keys for engine.py.
       device_links  {dev: [peer per cabled interface]} - devices and circuits
-      net_links     {dev: {peer dev}} - data paths: cables without management-only ports, plus virtual chassis
+      net_links     {dev: {peer dev}} - data paths: cables without management-only ports, virtual chassis, tunnels
+      tunnels       {(dev, dev): [...]} - the part of net_links that only exists through tunnels, see engine.dead_tunnels
       boundaries    {dev: {peer dev}} - switches connected via access ports only, neither in device_links nor net_links
       core, transit {dev}
       device_power  {dev: [[source, ...] per cabled power port]}
@@ -113,6 +118,7 @@ class Infrastructure:
                           'pk', 'device_id', 'mgmt_only', 'mode', 'lag__mode')}
         circuits = {t.pk: t.circuit for t in CircuitTermination.objects.select_related('circuit__provider')}
         self.device_links, self.net_links, self.boundaries = defaultdict(list), defaultdict(set), defaultdict(set)
+        dev_circuits = defaultdict(set)
         for device_id, (mgmt_only, mode, lag_mode), ends in _path_ends(Interface, 'mgmt_only', 'mode', 'lag__mode'):
             a = dev(device_id)
             for label, pk in ends:
@@ -129,6 +135,7 @@ class Infrastructure:
                         self.net_links[b].add(a)
                 elif label == 'circuits.circuittermination' and circuits.get(pk) is not None:
                     self.device_links[a].append(reg(circuits[pk]))
+                    dev_circuits[a].add(reg(circuits[pk]))
 
         # members of a virtual chassis are connected, even if the stacking cables are not documented
         stacks = defaultdict(list)
@@ -138,10 +145,46 @@ class Infrastructure:
         for members in stacks.values():
             for m in members:
                 self.net_links[m].update(x for x in members if x != m)
+            shared = set().union(*(dev_circuits[m] for m in members))  # a stack uses the circuits of all members
+            dev_circuits.update({m: shared for m in members})
+
+        self._load_tunnels(dev_circuits)
 
         # a parallel trunk or a common stack connects the devices anyway
         for k, peers in self.boundaries.items():
             peers -= self.net_links.get(k, set())
+
+    def _load_tunnels(self, dev_circuits):
+        """Active tunnels between device interfaces are links like cables (hub and spoke: not between the spokes)."""
+        ends = defaultdict(list)
+        terminations = TunnelTermination.objects.filter(
+            tunnel__status=TunnelStatusChoices.STATUS_ACTIVE,
+            termination_type=ContentType.objects.get_for_model(Interface))
+        devices = dict(Interface.objects.filter(pk__in=terminations.values('termination_id')).values_list('pk', 'device_id'))
+        for tunnel, role, pk in terminations.values_list('tunnel_id', 'role', 'termination_id'):
+            if pk in devices:
+                ends[tunnel].append((self._dev(devices[pk]), role))
+
+        cores = {}  # cores that are reachable without tunnels
+
+        def own_cores(k):
+            if k not in cores:
+                cores[k] = self.core & set(network_depths({k}, self.core | self.transit, self.net_links))
+            return cores[k]
+
+        spoke = TunnelTerminationRoleChoices.ROLE_SPOKE
+        self.tunnels = defaultdict(list)
+        for terms in ends.values():
+            for (a, role_a), (b, role_b) in combinations(sorted(terms), 2):
+                if a == b or role_a == role_b == spoke or b in self.net_links.get(a, ()):
+                    continue
+                # two networks with a core of their own: the core of the other one is no alternative path
+                if own_cores(a) and own_cores(b) and not own_cores(a) & own_cores(b):
+                    continue
+                self.tunnels[a, b].append((dev_circuits.get(a, set()), dev_circuits.get(b, set())))
+        for a, b in self.tunnels:
+            self.net_links[a].add(b)
+            self.net_links[b].add(a)
 
     def _load_power(self):
         reg, dev = self.reg, self._dev
@@ -165,7 +208,7 @@ class Infrastructure:
     def single_points(self):
         """{'power'|'network': {cause: {devices that fail if only the cause fails}}}"""
         return {'power': power_single_points(self.device_power, self.feed_panel),
-                'network': network_single_points(self.core, self.transit, self.net_links)}
+                'network': network_single_points(self.core, self.transit, self.net_links, self.tunnels)}
 
     def power_findings(self, power_points):
         """Devices whose power supply is not (verifiably) redundant: [(dev, kind, text, [common sources])]"""
@@ -201,7 +244,7 @@ class Infrastructure:
         for k in sorted(self.transit - set(connected), key=lambda k: self.reg.names[k]):
             text = (_('Forwarding device connected via access ports only, which are not followed: no path to the core.')
                     if self.boundaries.get(k) else
-                    _('Forwarding device without a documented cable path to the core.'))
+                    _('Forwarding device without a documented path to the core.'))
             out.append((text, self.reg.objs[k]))
         return out
 
@@ -238,7 +281,7 @@ def load_impact_graph(reg, settings, no_ha_tag=''):
     graph = dict(names=reg.names, feed_panel=infra.feed_panel, device_power=dict(infra.device_power),
                  device_links=dict(infra.device_links), cluster_hosts=dict(cluster_hosts), vms=vms,
                  groups=groups, edges=edges, core=infra.core, transit=infra.transit,
-                 net_links=dict(infra.net_links), report_partial=settings.report_partial)
+                 net_links=dict(infra.net_links), tunnels=dict(infra.tunnels), report_partial=settings.report_partial)
     return graph, broken, findings
 
 
@@ -288,7 +331,8 @@ def load_tree_graph(reg, settings):
                 edge(dev, source, _('power'))
     for dev, peers in infra.uplinks().items():
         for peer in peers:
-            edge(dev, peer, _('uplink (cabling)'))
+            tunnel = (dev, peer) in infra.tunnels or (peer, dev) in infra.tunnels
+            edge(dev, peer, _('uplink (tunnel)') if tunnel else _('uplink (cabling)'))
     return {k: [(nb, str(label)) for nb, label in v] for k, v in up.items()}
 
 

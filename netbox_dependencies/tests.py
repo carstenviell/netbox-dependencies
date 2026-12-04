@@ -8,11 +8,13 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.test import SimpleTestCase, TestCase
 
+from circuits.models import Circuit, CircuitTermination, CircuitType, Provider, ProviderNetwork
 from core.models import ObjectChange
 from dcim.models import (Cable, Device, DeviceRole, DeviceType, Interface, Manufacturer, PowerFeed, PowerOutlet,
                          PowerPanel, PowerPort, Site, VirtualChassis)
 from users.models import User
 from utilities.exceptions import AbortRequest
+from vpn.models import Tunnel, TunnelTermination
 
 from .engine import (DEGRADED, OUTAGE, build_tree, compute_impact, find_cycles, invert, network_single_points,
                      power_single_points)
@@ -197,6 +199,32 @@ class DerivedScenarios(SimpleTestCase):
         self.assertEqual(network_single_points(g['core'], g['transit'], g['net_links']), {'acc': {'pc'}})
         self.assertEqual(network_single_points({'c1'}, {'c2', 'd1', 'd2', 'acc'}, g['net_links'])['c1'],
                          {'c2', 'd1', 'd2', 'acc', 'host', 'pc'})
+
+    def test_tunnels(self):
+        # c1 - vpn == tunnel == branch - bsw - bpc
+        links = [('c1', 'vpn'), ('c2', 'vpn'), ('vpn', 'branch'), ('branch', 'bsw'), ('bsw', 'bpc')]
+        g = dict(extra=links, transit={'d1', 'd2', 'acc', 'vpn', 'branch', 'bsw'})
+        one = {('vpn', 'branch'): [({'inet1', 'inet2'}, {'dsl'})]}
+        behind = {'branch', 'bsw', 'bpc'}
+
+        def out(seeds, tunnels, **over):
+            return {k for k, v in self.state(seeds, tunnels=tunnels, **g, **over).items() if v == OUTAGE} - set(seeds)
+        self.assertEqual(out(['vpn'], one), behind)
+        self.assertEqual(out(['branch'], one), behind - {'branch'})
+        self.assertEqual(out(['dsl'], one), behind)
+        self.assertEqual(out(['inet1'], one), set())
+        self.assertEqual(out(['inet1', 'inet2'], one), behind)
+        self.assertEqual(out(['dsl'], {('vpn', 'branch'): [(set(), set())]}), set())  # circuits not documented
+        # a parallel tunnel with another circuit keeps the link
+        self.assertEqual(out(['dsl'], {('vpn', 'branch'): [(set(), {'dsl'}), (set(), {'lte'})]}), set())
+        points = network_single_points({'c1', 'c2'}, g['transit'], campus(extra=list(links))['net_links'], one)
+        self.assertEqual((points['dsl'], points['vpn']), (behind, behind))
+        self.assertNotIn('inet1', points)
+        # second tunnel to another gateway: degraded only
+        g['extra'] = links + [('c1', 'vpn2'), ('vpn2', 'branch')]
+        g['transit'] = g['transit'] | {'vpn2'}
+        z = self.state(['inet1', 'inet2'], tunnels=one, **g)
+        self.assertEqual((z['branch'], z.get('bsw')), (DEGRADED, None))
 
     def test_partial_power(self):
         power = {'srv': [['pduA'], ['pduB']], 'pduA': [['f1']], 'pduB': [['f2']]}
@@ -479,7 +507,7 @@ class DerivedViewTests(TestCase):
         self.assertNotContains(r, 'No core roles are set')
         self.assertEqual(z[self.dist1][0], DEGRADED)  # reaches core2 through the stack
         self.assertNotIn(self.server, z)
-        self.assertContains(r, 'without a documented cable path')  # lonely-switch
+        self.assertContains(r, 'without a documented path')  # lonely-switch
         _r, z = self.impact(self.core1, self.core2)
         self.assertEqual((z[self.dist1][0], z[self.server][0]), (OUTAGE, OUTAGE))
         _r, z = self.impact(self.dist1)
@@ -556,6 +584,99 @@ class DerivedViewTests(TestCase):
         r = self.client.get(tab)
         self.assertContains(r, 'Not followed (access port)')
         self.assertNotContains(r, 'lonely-switch')
+
+    def branch(self, name, *hubs, role='dist', status='active', roles=('hub', 'spoke'), tunnel=None):
+        """Branch router with a tunnel to each hub and a switch with a client behind it."""
+        dt = self.core1.device_type
+        router, switch, client = (Device.objects.create(name=f'{name}-{n}', site=self.site, device_type=dt, role=self.roles[r])
+                                  for n, r in (('router', 'dist'), ('switch', role), ('client', 'server')))
+        self.access_link(router, switch, ('tagged', 'tagged'))
+        self.access_link(switch, client)
+        for hub in hubs:
+            t = tunnel or Tunnel.objects.create(name=f'{hub}-{name}', status=status, encapsulation='wireguard')
+            for d, r in zip((hub, router), roles):
+                if tunnel and r == 'hub' and t.terminations.filter(role='hub').exists():
+                    continue
+                wg = Interface.objects.create(device=d, name=f'wg-{t.pk}-{name}', type='virtual')
+                TunnelTermination.objects.create(tunnel=t, termination=wg, role=r)
+        return router, switch, client
+
+    def circuit(self, device, cid, far_side=None):
+        provider = Provider.objects.get_or_create(name='P', slug='p')[0]
+        c = Circuit.objects.create(cid=cid, provider=provider, type=CircuitType.objects.get_or_create(name='I', slug='i')[0])
+        a = CircuitTermination.objects.create(circuit=c, term_side='A', termination=self.site)
+        if far_side == 'network':
+            far_side = ProviderNetwork.objects.get_or_create(provider=provider, name='Internet')[0]
+        if far_side:
+            CircuitTermination.objects.create(circuit=c, term_side='Z', termination=far_side)
+        wan = Interface.objects.create(device=device, name=f'wan-{cid}', type='1000base-t')
+        Cable(a_terminations=[wan], b_terminations=[a]).save()
+        return c
+
+    def vpn_gateway(self, name='vpn-hq'):
+        gw = Device.objects.create(name=name, site=self.site, device_type=self.core1.device_type, role=self.roles['dist'])
+        self.access_link(gw, self.core1, ('tagged', 'tagged'))
+        return gw
+
+    def test_tunnel_connects_branch(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        vpn = self.vpn_gateway()
+        router, switch, client = self.branch('b1', vpn)
+        for scenario in ('outage', 'maintenance'):
+            z = self.impact(vpn, scenario=scenario)[1]
+            self.assertEqual([z[d][0] for d in (router, switch, client)], [OUTAGE] * 3)
+            z = self.impact(router, scenario=scenario)[1]
+            self.assertEqual({d: v[0] for d, v in z.items()}, {switch: OUTAGE, client: OUTAGE})
+        self.assertContains(self.client.get(f'{router.get_absolute_url()}dependencies/'), 'vpn-hq')
+        self.assertContains(self.client.get(f'/plugins/dependencies/tree/dcim/device/{router.pk}/'), 'uplink (tunnel)')
+        Tunnel.objects.update(status='planned')
+        self.assertNotIn(router, self.impact(vpn)[1])
+
+    def test_tunnel_circuits(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        vpn = self.vpn_gateway()
+        router, switch, _client = self.branch('b1', vpn)
+        hq = [self.circuit(vpn, 'HQ-1'), self.circuit(vpn, 'HQ-2', far_side=self.site)]
+        dsl = self.circuit(router, 'DSL', far_side='network')
+
+        def affected(*circuits):
+            r = self.client.get('/plugins/dependencies/impact/', {'scenario': 'outage', 'circuit': [c.pk for c in circuits]})
+            return {row['obj'] for row in r.context['others'] if row['level'] == OUTAGE}
+        self.assertLessEqual({router, switch}, affected(dsl))
+        self.assertFalse(affected(hq[0]))
+        self.assertFalse(affected(hq[1]))
+        self.assertLessEqual({router, switch}, affected(*hq))
+        r = self.client.get('/plugins/dependencies/redundancy/')
+        causes = {c['obj']: c['devices'] for c in r.context['causes']}
+        self.assertIn(switch, causes[dsl])
+        self.assertNotIn(hq[0], causes)
+        self.assertContains(self.client.get(f'/plugins/dependencies/tree/dcim/device/{router.pk}/'), 'DSL')
+
+    def test_tunnel_hub_and_spoke(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        vpn = self.vpn_gateway()
+        tunnel = Tunnel.objects.create(name='mesh', status='active', encapsulation='wireguard')
+        r1 = self.branch('b1', vpn, tunnel=tunnel)[0]
+        r2 = self.branch('b2', vpn, tunnel=tunnel)[0]
+        self.access_link(r1, self.core2, ('tagged', 'tagged'))  # b1 has a second way to the core
+        z = self.impact(vpn)[1]
+        self.assertEqual(z[r2][0], OUTAGE)  # not via b1
+        self.assertNotEqual(z.get(r1, (0,))[0], OUTAGE)
+        TunnelTermination.objects.update(role='peer')
+        self.assertNotEqual(self.impact(vpn)[1].get(r2, (0,))[0], OUTAGE)
+
+    def test_tunnel_between_networks_with_own_core(self):
+        self.client.force_login(self.admin)
+        self.configure()
+        vpn = self.vpn_gateway()
+        self.access_link(vpn, self.dist1, ('tagged', 'tagged'))
+        router, core_b, _client = self.branch('b1', vpn, role='core')
+        z = self.impact(self.core1, self.core2)[1]
+        self.assertEqual((z[self.dist1][0], z[vpn][0]), (OUTAGE, OUTAGE))  # core_b is no alternative path
+        self.assertFalse({router, core_b} & set(z))
 
     def test_stack_maintenance(self):
         self.client.force_login(self.admin)

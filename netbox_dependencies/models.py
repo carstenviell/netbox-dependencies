@@ -156,8 +156,8 @@ class DependencySettings(NetBoxModel):
     """Singleton (pk=1): how dependencies are derived from the NetBox documentation."""
     core_roles = models.ManyToManyField(
         'dcim.DeviceRole', verbose_name=_('core roles'), blank=True, related_name='+',
-        help_text=_('Devices with these roles are the reference point: a device without a cable path to one of them is '
-                    'isolated. Empty: network dependencies are not derived from the cabling.'),
+        help_text=_('Devices with these roles are the reference point: a device without a path to one of them is '
+                    'isolated. Empty: network dependencies are not derived from cabling and tunnels.'),
     )
     transit_roles = models.ManyToManyField(
         'dcim.DeviceRole', verbose_name=_('forwarding roles'), blank=True, related_name='+',
