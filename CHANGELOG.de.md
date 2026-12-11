@@ -5,7 +5,7 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach [SemVer](https://semver.org/lang/de/).
 Bis 1.x: Schema-Versionen je Custom Object Type nach PEP 440, Git-Tag `schema-<version>`.
 
-## [Unveröffentlicht]
+## [2.5.1] – 2026-12-11
 ### Behoben
 - Deutsche Übersetzung: Das Feld *Mindestens aktiv* auf der Seite einer Redundanzgruppe erschien auf Englisch.
 
